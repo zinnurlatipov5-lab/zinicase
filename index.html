@@ -891,3 +891,752 @@ updateHooks.push(dt=>{
   updateCamera(dt);
   btnEnter.style.display = (state.walking && cars.some(c=>Math.hypot(c.x-player.x,c.z-player.z)<3.5)) ? 'block' : 'none';
 });
+/* ================== ЧАСТЬ 3: ДЕНЬ/НОЧЬ, МИНИ-КАРТА, ДЖОЙСТИК, СЛЕДЫ, ВЫХЛОП, ОТСТРЕЛЫ ================== */
+
+// ---------- 1. Мобильный джойстик ходьбы (левый нижний угол) ----------
+(function(){
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:26px;bottom:44px;width:130px;height:130px;border-radius:50%;' +
+    'background:rgba(20,20,30,.4);border:1px solid rgba(255,255,255,.25);display:none;z-index:21;';
+  const kn = document.createElement('div');
+  kn.style.cssText = 'position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;' +
+    'background:rgba(255,255,255,.35);border:1px solid rgba(255,255,255,.5);';
+  wrap.appendChild(kn);
+  document.getElementById('controls').appendChild(wrap);
+  const R = 48;
+  function set(e){
+    const r = wrap.getBoundingClientRect();
+    let dx = e.clientX - (r.left + 65), dy = e.clientY - (r.top + 65);
+    const d = Math.hypot(dx, dy);
+    if (d > R){ dx = dx/d*R; dy = dy/d*R; }
+    kn.style.left = (40+dx)+'px'; kn.style.top = (40+dy)+'px';
+    walkJoy.x = dx/R; walkJoy.y = -dy/R;
+  }
+  wrap.addEventListener('pointerdown', e=>{ wrap.setPointerCapture(e.pointerId); set(e); });
+  wrap.addEventListener('pointermove', e=>{ if (wrap.hasPointerCapture(e.pointerId)) set(e); });
+  const reset = ()=>{ walkJoy.x=0; walkJoy.y=0; kn.style.left='40px'; kn.style.top='40px'; };
+  wrap.addEventListener('pointerup', reset);
+  wrap.addEventListener('pointercancel', reset);
+  window._wJoy = wrap;
+})();
+
+// ---------- 2. Тегируем фары/стопы машин, создаём факел отстрела ----------
+function tagLights(c){
+  c.tailMats = []; c.headMats = [];
+  c.model.grp.traverse(o=>{
+    if (o.isMesh && o.material && o.material.emissive){
+      const e = o.material.emissive.getHex();
+      if (e === 0xff2020) c.tailMats.push(o.material);
+      if (e === 0xfff6d8) c.headMats.push(o.material);
+    }
+  });
+  if (!c.flame){
+    c.flame = new THREE.Mesh(
+      new THREE.ConeGeometry(0.09, 0.55, 8),
+      new THREE.MeshBasicMaterial({ color:0xffa040, transparent:true, opacity:0.95 })
+    );
+    c.flame.rotation.x = -Math.PI/2; // факел смотрит назад, из трубы
+    c.flame.position.set(0.5, 0.3, -2.55);
+    c.flame.visible = false;
+    c.model.grp.add(c.flame);
+    c.flameT = 0;
+  }
+}
+tagLights(testCar);
+
+// ---------- 3. День и ночь ----------
+const smooth = (a,b,x)=>{ const t = Math.max(0, Math.min(1, (x-a)/(b-a))); return t*t*(3-2*t); };
+const NIGHT_TOP = new THREE.Color(0x0d1428), DAY_TOP = new THREE.Color(0x4a90d9);
+const NIGHT_BOT = new THREE.Color(0x1a2338), DAY_BOT = new THREE.Color(0xcfd8e3);
+const ORANGE = new THREE.Color(0xffa060);
+
+function updateDayNight(dt){
+  state.dayTime = (state.dayTime + dt/300) % 1; // полные сутки — 5 минут
+  const sunH = Math.sin(state.dayTime*Math.PI*2 - Math.PI/2); // -1 ночь .. 1 полдень
+  const f = smooth(-0.12, 0.25, sunH); // 1 — день, 0 — ночь
+  const sunset = Math.max(0, 1 - Math.abs(sunH)/0.22) * f * 0.8;
+  const refX = state.walking ? player.x : state.inCar.x;
+  const refZ = state.walking ? player.z : state.inCar.z;
+  const az = state.dayTime*Math.PI*2;
+  // солнце следует за игроком — тени работают везде без гигантской карты
+  sun.position.set(refX + Math.cos(az)*180, Math.max(25, sunH*160+40), refZ + Math.sin(az)*180);
+  sun.target.position.set(refX, 0, refZ);
+  sun.intensity = f*1.2;
+  hemi.intensity = 0.16 + f*0.4;
+  skyMat.uniforms.top.value.copy(NIGHT_TOP).lerp(DAY_TOP, f);
+  skyMat.uniforms.bot.value.copy(NIGHT_BOT).lerp(DAY_BOT, f).lerp(ORANGE, sunset*0.55);
+  scene.fog.color.copy(skyMat.uniforms.bot.value);
+  lampMatH.emissiveIntensity = (1-f)*0.9; // фонари зажигаются ночью
+  winMat.emissiveIntensity  = (1-f)*0.6;  // окна домов светятся
+  return f;
+}
+
+// Фары: два SpotLight на машину игрока
+let litCar = null;
+function attachHeadlights(c){
+  if (c.hl) return;
+  c.hl = [];
+  [-0.6, 0.6].forEach(sx=>{
+    const s = new THREE.SpotLight(0xfff2d0, 0, 70, 0.5, 0.45, 1.1);
+    s.position.set(sx, 0.75, 2.1);
+    const t = new THREE.Object3D(); t.position.set(sx, 0.35, 30);
+    c.model.grp.add(s, t); s.target = t; c.hl.push(s);
+  });
+}
+
+// Пул из 4 точечных огней — подсвечиваем ближайшие фонари раз в 0.25 с
+let lampTimer = 0;
+function updateLampLights(f, dt){
+  lampTimer -= dt; if (lampTimer > 0) return;
+  lampTimer = 0.25;
+  const inten = (1-f)*1.15;
+  const refX = state.walking ? player.x : (state.inCar ? state.inCar.x : 0);
+  const refZ = state.walking ? player.z : (state.inCar ? state.inCar.z : 0);
+  const near = [];
+  for (const [lx, lz] of lampSpots){
+    const d = Math.hypot(lx-refX, lz-refZ);
+    if (d < 90) near.push([d, lx, lz]);
+  }
+  near.sort((a,b)=>a[0]-b[0]);
+  for (let i=0;i<lampLights.length;i++){
+    if (near[i]){
+      lampLights[i].position.set(near[i][1], 5.8, near[i][2]);
+      lampLights[i].intensity = inten;
+    } else lampLights[i].intensity = 0;
+  }
+}
+
+// ---------- 4. Мини-карта ----------
+const mmCtx = document.getElementById('minimap').getContext('2d');
+let mmTimer = 0;
+function drawMinimap(dt){
+  mmTimer -= dt; if (mmTimer > 0) return; mmTimer = 0.12;
+  const S = 220, R = 110, RANGE = 300, k = R/RANGE;
+  const g = mmCtx;
+  g.clearRect(0,0,S,S);
+  g.fillStyle = 'rgba(8,12,20,0.85)';
+  g.beginPath(); g.arc(R,R,R,0,7); g.fill();
+  const refX = state.walking ? player.x : state.inCar.x;
+  const refZ = state.walking ? player.z : state.inCar.z;
+  const toX = wx => R + (wx-refX)*k;
+  const toZ = wz => R + (wz-refZ)*k;
+  g.fillStyle = 'rgba(90,110,90,0.3)'; // зона города
+  g.fillRect(toX(-170), toZ(-170), 340*k, 340*k);
+  g.strokeStyle = '#7d838f'; g.lineWidth = 2;
+  for (let i=-2;i<=2;i++){ // городские улицы
+    g.beginPath(); g.moveTo(toX(i*70), toZ(-290)); g.lineTo(toX(i*70), toZ(290)); g.stroke();
+    g.beginPath(); g.moveTo(toX(-290), toZ(i*70)); g.lineTo(toX(290), toZ(i*70)); g.stroke();
+  }
+  g.lineWidth = 3; // шоссе
+  g.beginPath(); g.moveTo(toX(-1500), toZ(0)); g.lineTo(toX(2500), toZ(0)); g.stroke();
+  for (const c of cars){ // техника
+    const dx = toX(c.x), dz = toZ(c.z);
+    if (Math.hypot(dx-R, dz-R) > R-4) continue;
+    g.fillStyle = c === state.inCar ? '#00d4aa' : '#ffb84d';
+    g.beginPath(); g.arc(dx, dz, 3.5, 0, 7); g.fill();
+  }
+  const yaw = state.walking ? player.yaw : state.inCar.yaw; // игрок со стрелкой
+  const px = toX(player.x), pz = toZ(player.z);
+  g.save(); g.translate(px, pz); g.rotate(Math.PI - yaw);
+  g.fillStyle = '#fff';
+  g.beginPath(); g.moveTo(0,-7); g.lineTo(5,6); g.lineTo(-5,6); g.closePath(); g.fill();
+  g.restore();
+}
+
+// ---------- 5. Следы шин (InstancedMesh, цикличный пул) ----------
+const markGeo = new THREE.PlaneGeometry(0.35, 0.9);
+markGeo.rotateX(-Math.PI/2);
+const markMat = new THREE.MeshBasicMaterial({ color:0x1c1c1e, transparent:true, opacity:0.5, depthWrite:false });
+const MARKS = 180;
+const marks = new THREE.InstancedMesh(markGeo, markMat, MARKS);
+marks.frustumCulled = false;
+for (let i=0;i<MARKS;i++) marks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(0,-10,0));
+scene.add(marks);
+let markIdx = 0, markTimer = 0;
+function spawnMarks(c, dt){
+  const drifting = (c.wheelspin > 0.3 || (input.handbrake && Math.abs(c.speed) > 4)) && Math.abs(c.speed) > 1;
+  if (!drifting) return;
+  markTimer -= dt; if (markTimer > 0) return;
+  markTimer = 0.1;
+  const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
+  for (const wx of [-0.8, 0.8]){ // под задними колёсами
+    const mx = c.x + wx*cosY + (-1.5)*sinY;
+    const mz = c.z - wx*sinY + (-1.5)*cosY;
+    const m = new THREE.Matrix4().makeRotationY(c.yaw);
+    m.setPosition(mx, 0.03, mz);
+    marks.setMatrixAt(markIdx, m);
+    markIdx = (markIdx+1) % MARKS;
+  }
+  marks.instanceMatrix.needsUpdate = true;
+}
+
+// ---------- 6. Выхлоп и пыль (пул спрайтов, без создания в рантайме) ----------
+function makeRadialTex(inner, outer){
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const g = cv.getContext('2d');
+  const gr = g.createRadialGradient(32,32,4,32,32,30);
+  gr.addColorStop(0, inner); gr.addColorStop(1, outer);
+  g.fillStyle = gr; g.fillRect(0,0,64,64);
+  return new THREE.CanvasTexture(cv);
+}
+const smokeTex = makeRadialTex('rgba(200,200,205,0.7)', 'rgba(200,200,205,0)');
+const dustTex  = makeRadialTex('rgba(170,140,90,0.75)', 'rgba(170,140,90,0)');
+
+const PUFFS = 50, puffPool = [];
+for (let i=0;i<PUFFS;i++){
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:smokeTex, transparent:true, opacity:0 }));
+  sp.visible = false; scene.add(sp);
+  puffPool.push({ sp, life:0, max:1, vx:0, vy:0, vz:0 });
+}
+let puffIdx = 0, puffTimer = 0, dustTimer = 0;
+function spawnPuff(x,y,z, tex, vx,vy,vz, scale){
+  const p = puffPool[puffIdx]; puffIdx = (puffIdx+1)%PUFFS;
+  p.sp.material.map = tex;
+  p.sp.position.set(x,y,z);
+  p.sp.visible = true;
+  p.life = 0; p.max = 1.2 + Math.random()*0.5;
+  p.vx = vx; p.vy = vy; p.vz = vz;
+  p.sp.scale.set(scale, scale, 1);
+}
+function updatePuffs(dt){
+  // частота дыма зависит от уровня графики
+  const rate = qualityName==='high' ? 0.055 : qualityName==='mid' ? 0.1 : 0.18;
+  const c = state.inCar;
+  if (c && c.engineOn){
+    puffTimer -= dt;
+    if (puffTimer <= 0){
+      puffTimer = rate;
+      const cosY = Math.cos(c.yaw), sinY = Math.sin(c.yaw);
+      const px = c.x + 0.5*cosY + (-2.4)*sinY;
+      const pz = c.z - 0.5*sinY + (-2.4)*cosY;
+      spawnPuff(px, 0.35, pz, smokeTex,
+        -sinY*0.8 + (Math.random()-0.5), 0.7, -cosY*0.8 + (Math.random()-0.5),
+        0.5 + c.rpm/8000);
+    }
+    if (surfaceGrip(c) < 1 && Math.abs(c.speed) > 6){ // пыль на грунте
+      dustTimer -= dt;
+      if (dustTimer <= 0){
+        dustTimer = 0.07;
+        const px = c.x - Math.sin(c.yaw)*1.8 + (Math.random()-0.5)*1.4;
+        const pz = c.z - Math.cos(c.yaw)*1.8 + (Math.random()-0.5)*1.4;
+        spawnPuff(px, 0.3, pz, dustTex, (Math.random()-0.5), 0.9, (Math.random()-0.5), 1.1);
+      }
+    }
+  }
+  for (const p of puffPool){
+    if (!p.sp.visible) continue;
+    p.life += dt;
+    if (p.life >= p.max){ p.sp.visible = false; continue; }
+    p.sp.position.x += p.vx*dt; p.sp.position.y += p.vy*dt; p.sp.position.z += p.vz*dt;
+    p.vy += dt*0.15;
+    p.sp.material.opacity = 0.5*(1 - p.life/p.max);
+    const s = p.sp.scale.x + dt*0.9;
+    p.sp.scale.set(s, s, 1);
+  }
+}
+
+// ---------- 7. Отстрелы выхлопа ----------
+const MUFFLERS = {
+  stock:    { name:'Штатный',     chance:0,    vol:0 },
+  can:      { name:'Банка',       chance:0.35, vol:0.3 },
+  double:   { name:'Двойной',     chance:0.6,  vol:0.42 },
+  side:     { name:'Боковой',     chance:0.5,  vol:0.34 },
+  straight: { name:'Прямоточник', chance:0.95, vol:0.6 }
+};
+testCar.muffler = 'stock';
+
+let popCd = 0, noiseBuffer = null;
+function popSound(vol){ // резкий шумовой хлопок
+  if (!AC || vol <= 0) return;
+  if (!noiseBuffer){
+    noiseBuffer = AC.createBuffer(1, Math.floor(AC.sampleRate*0.25), AC.sampleRate);
+    const d = noiseBuffer.getChannelData(0);
+    for (let i=0;i<d.length;i++) d[i] = (Math.random()*2-1) * Math.pow(1 - i/d.length, 2);
+  }
+  const src = AC.createBufferSource(); src.buffer = noiseBuffer;
+  const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500 + Math.random()*400;
+  const g = AC.createGain();
+  g.gain.setValueAtTime(vol, AC.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, AC.currentTime + 0.18);
+  src.connect(f); f.connect(g); g.connect(AC.destination);
+  src.start(); src.stop(AC.currentTime + 0.25);
+}
+function tryPops(c, gas, dt){
+  popCd -= dt;
+  if (!c.engineOn || popCd > 0) return;
+  const m = MUFFLERS[c.muffler];
+  if (!m || m.chance <= 0) return;
+  let trigger = false;
+  if (c.p3PrevGas > 0.55 && gas < 0.15 && c.rpm > 3800) trigger = true; // перегаз
+  else if (c.rpm > MAXRPM*0.92 && Math.random() < 0.4) trigger = true;  // красная зона
+  if (trigger && Math.random() < m.chance){
+    popCd = 0.12 + Math.random()*0.15;
+    popSound(m.vol);
+    c.flame.visible = true; c.flameT = 0.07;
+  }
+}
+function updateFlames(dt){
+  for (const c of cars){
+    if (c.flameT > 0){ c.flameT -= dt; if (c.flameT <= 0) c.flame.visible = false; }
+  }
+}
+// Демо-переключатель глушителя клавишей M (магазин — в части 4)
+addEventListener('keydown', e=>{
+  if (e.code === 'KeyM' && state.inCar && !e.repeat){
+    const order = Object.keys(MUFFLERS);
+    const i = order.indexOf(state.inCar.muffler);
+    state.inCar.muffler = order[(i+1) % order.length];
+    showHint('Выхлоп: ' + MUFFLERS[state.inCar.muffler].name + ' (демо-переключение)');
+  }
+});
+
+// ---------- 8. Стоп-сигналы и фары ----------
+function updateLightsOfCar(c, f){
+  const braking = Math.max(input.brake, c.brkK) > 0.15;
+  for (const m of c.tailMats) m.emissiveIntensity = braking ? 2.2 : c.engineOn ? 0.7 : 0.3;
+  for (const m of c.headMats) m.emissiveIntensity = (1-f)*1.4;
+  if (c.hl) for (const s of c.hl) s.intensity = (c === state.inCar) ? (1-f)*1.5 : 0;
+}
+
+// ---------- Главный хук части 3 ----------
+let fpsAcc3 = 0, fpsCnt3 = 0;
+updateHooks.push(dt=>{
+  if (!state.started) return;
+  // джойстик ходьбы — только пешком и на телефоне
+  if (window._wJoy) window._wJoy.style.display = (state.walking && isMobile) ? 'block' : 'none';
+
+  const f = updateDayNight(dt);
+  updateLampLights(f, dt);
+  drawMinimap(dt);
+
+  if (state.inCar && state.inCar !== litCar){ attachHeadlights(state.inCar); litCar = state.inCar; }
+  for (const c of cars) updateLightsOfCar(c, f);
+
+  const c = state.inCar;
+  if (c){
+    spawnMarks(c, dt);
+    const gas = Math.max(input.gas, c.gasK);
+    tryPops(c, gas, dt);
+    c.p3PrevGas = gas;
+    // визг при дрифте на ручнике — уточняет звук из части 2
+    const drift = input.handbrake && Math.abs(c.speed) > 4;
+    if (AC && skidGain){
+      const sk = Math.max(c.wheelspin > 0.3 ? Math.min(0.22, c.wheelspin*0.22) : 0, drift ? 0.22 : 0);
+      skidGain.gain.setTargetAtTime(sk, AC.currentTime, 0.05);
+    }
+  }
+  updatePuffs(dt);
+  updateFlames(dt);
+
+  // питаем автозащиту от лагов из части 1
+  fpsAcc3 += dt; fpsCnt3++;
+  if (fpsAcc3 >= 0.5){ fpsRate = fpsCnt3/fpsAcc3; fpsAcc3 = 0; fpsCnt3 = 0; }
+});
+/* ================== ЧАСТЬ 5: ПОЛИЦИЯ, ШТРАФСТОЯНКА, МУЛЬТИПЛЕЕР ================== */
+
+// ---------- Полицейская машина (седан + оклейка + мигалка) ----------
+function buildPoliceModel(){
+  const m = buildSedan(0xf0f4f8);
+  const strip = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.3, 2.4),
+    new THREE.MeshStandardMaterial({ color:0x1e3a8a, roughness:0.4 }));
+  strip.position.set(0, 0.6, 0); m.grp.add(strip);
+  const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.08, 0.3), discMat);
+  bezel.position.set(0, 1.52, 0); m.grp.add(bezel);
+  const mkDome = (hex, x)=>{
+    const d = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 6),
+      new THREE.MeshStandardMaterial({ color:hex, emissive:hex, emissiveIntensity:0 }));
+    d.position.set(x, 1.6, 0); m.grp.add(d);
+    return d;
+  };
+  const redD = mkDome(0xff2020, -0.22), blueD = mkDome(0x2040ff, 0.22);
+  m.redD = redD; m.blueD = blueD;
+  return m;
+}
+
+const policeState = { status:'civil', beacons:false, siren:false, sirenOsc:null, sirenLfo:null, arrests:0, copCar:null };
+const policeCarPos = { x:20, z:-22 };
+
+// Участок полиции
+(function(){
+  const st = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 6),
+    new THREE.MeshStandardMaterial({ color:0x2a3a6a, roughness:0.8 }));
+  st.position.set(policeCarPos.x, 2, policeCarPos.z);
+  st.castShadow = true; scene.add(st);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(4, 1, 0.2),
+    new THREE.MeshStandardMaterial({ color:0xf0f4f8, emissive:0x8899bb, emissiveIntensity:0.3 }));
+  sign.position.set(policeCarPos.x, 4.6, policeCarPos.z - 3.1);
+  scene.add(sign);
+  colliders.push({ x:policeCarPos.x, z:policeCarPos.z, r:5.5 });
+})();
+
+// ---------- Экзамен: квиз из 10 вопросов, 8 верных — стажёр ----------
+const QUIZ = [
+  { q:'Максимальная скорость в жилой зоне?', a:['40 км/ч','20 км/ч','60 км/ч'], ok:1 },
+  { q:'Что значит красный сигнал светофора?', a:['Приготовиться','Стоп','Ехать прямо'], ok:1 },
+  { q:'Как останавливать нарушителя?', a:['Таранить сразу','Прижать и держать дистанцию','Сигналить из окна'], ok:1 },
+  { q:'Кого забирает эвакуатор?', a:['Неправильно припаркованные','Любые красные','Только такси'], ok:0 },
+  { q:'Что делать при аварии?', a:['Уехать','Остановиться и оформить','Блокировать дорогу'], ok:1 },
+  { q:'Пешеход на переходе — ты?', a:['Пропускаю','Вихляю','Сигналю и еду'], ok:0 },
+  { q:'Как начинать погоню?', a:['Сразу на ходу','Включить мигалки и СГУ','Выключить свет'], ok:1 },
+  { q:'Ручник на ходу — это?', a:['Приём прижатия','Запрещено всегда','Только парковка'], ok:0 },
+  { q:'Сдал смену — что с формой?', a:['Оставить','Снять — снова гражданский','Продать'], ok:1 },
+  { q:'Сколько полицейских на смене в комнате?', a:['Не больше 2','Без ограничений','Только 1'], ok:0 }
+];
+function openPoliceExam(){
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);';
+  const inner = document.createElement('div');
+  inner.style.cssText = 'background:rgba(20,20,30,.96);border-radius:16px;padding:18px;max-width:340px;width:90%;color:#fff;max-height:80vh;overflow:auto;';
+  box.appendChild(inner); document.body.appendChild(box);
+  let qi = 0, correct = 0;
+  function ask(){
+    if (qi >= QUIZ.length){
+      const passed = correct >= 8;
+      inner.innerHTML = '<h3>Результат: ' + correct + '/10</h3><p style="margin:10px 0;color:' +
+        (passed ? '#00d4aa' : '#ff7070') + '">' +
+        (passed ? 'Экзамен сдан! Ты стажёр полиции. Патрульная машина у участка.' : 'Не сдал. Подойди к участку и попробуй ещё раз.') + '</p>';
+      if (passed){
+        policeState.status = 'trainee';
+        const v = VEHICLES.find(x=>x.id==='sedan');
+        const pc = spawnVehicle(v, policeCarPos.x + 8, policeCarPos.z + 4, 0);
+        pc.owned = true;
+        scene.remove(pc.model.grp);
+        pc.model = buildPoliceModel();
+        pc.model.grp.position.set(pc.x, 0, pc.z);
+        scene.add(pc.model.grp);
+        pc.model.grp.traverse(o=>{ if (o.isMesh) o.castShadow = true; });
+        tagLights(pc);
+        policeState.copCar = pc;
+        saveGame();
+      }
+      const cl = document.createElement('button');
+      cl.textContent = 'Закрыть';
+      cl.style.cssText = 'margin-top:12px;padding:10px 18px;border-radius:10px;border:none;background:#ff8c00;color:#fff;font-weight:bold;width:100%;';
+      cl.onclick = ()=>box.remove();
+      inner.appendChild(cl);
+      return;
+    }
+    const item = QUIZ[qi];
+    inner.innerHTML = '<h4 style="color:#9ab">Вопрос ' + (qi+1) + '/10</h4><p style="margin:8px 0">' + item.q + '</p>';
+    item.a.forEach((txt, ai)=>{
+      const b = document.createElement('button');
+      b.style.cssText = 'display:block;width:100%;padding:9px;margin:5px 0;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);color:#fff;text-align:left;';
+      b.textContent = txt;
+      b.onclick = ()=>{ if (ai === item.ok) correct++; qi++; ask(); };
+      inner.appendChild(b);
+    });
+  }
+  ask();
+}
+
+// ---------- Нарушители и задержания ----------
+const violators = new Set();
+let violTimer5 = 0;
+function checkViolations(dt){
+  violTimer5 -= dt; if (violTimer5 > 0) return; violTimer5 = 1;
+  for (const c of cars){
+    if (c === policeState.copCar || c === netState.remoteCar) continue;
+    const speeding = c.speed*3.6 > 70 && Math.abs(c.x) < 180 && Math.abs(c.z) < 180;
+    if (speeding && !violators.has(c)) violators.add(c);
+    if (!speeding && violators.has(c)) violators.delete(c);
+  }
+}
+function arrestCheck(){
+  const pc = state.inCar;
+  if (!pc || pc !== policeState.copCar || policeState.status === 'civil') return;
+  for (const c of violators){
+    if (Math.hypot(c.x-pc.x, c.z-pc.z) < 9 && Math.abs(c.speed) < 3.5){
+      violators.delete(c);
+      policeState.arrests++;
+      const reward = policeState.status === 'sergeant' ? 500 : 300;
+      state.money += reward; updateMoney(); saveGame();
+      if (c === netState.remoteCar){
+        sendNet({ t:'fine', fine:reward });
+        showHint('Задержал игрока! +' + reward + ' вирт');
+      } else {
+        showHint('Задержание! +' + reward + ' вирт. Задержаний: ' + policeState.arrests);
+      }
+      if (policeState.arrests >= 3 && policeState.status === 'trainee'){
+        policeState.status = 'sergeant';
+        showHint('Повышение! Теперь ты — сержант');
+      }
+      beep(520, 0.25, 'sine', 0.18); beep(720, 0.25, 'sine', 0.18);
+      break;
+    }
+  }
+}
+
+// ---------- Мигалки и СГУ (клавиша R / кнопка 🚨) ----------
+function toggleSiren(){
+  if (!AC) return;
+  if (policeState.siren){
+    try { policeState.sirenOsc.stop(); policeState.sirenLfo.stop(); } catch(e){}
+    policeState.siren = false;
+    return;
+  }
+  const o = AC.createOscillator(), g = AC.createGain(),
+        lfo = AC.createOscillator(), lg = AC.createGain();
+  o.type = 'sawtooth'; o.frequency.value = 720;
+  lfo.type = 'sine'; lfo.frequency.value = 0.8; lg.gain.value = 190;
+  lfo.connect(lg); lg.connect(o.frequency);
+  g.gain.value = 0.055;
+  o.connect(g); g.connect(AC.destination);
+  o.start(); lfo.start();
+  policeState.sirenOsc = o; policeState.sirenLfo = lfo; policeState.siren = true;
+}
+function policeButton(){
+  if (policeState.status === 'civil' || state.inCar !== policeState.copCar){
+    showHint('Ты не на смене в патрульной машине'); return;
+  }
+  if (!policeState.beacons){ policeState.beacons = true; showHint('Мигалки вкл'); }
+  else if (!policeState.siren){ toggleSiren(); showHint('СГУ вкл'); }
+  else { toggleSiren(); policeState.beacons = false; showHint('Сигналы выкл'); }
+}
+const btnBeacon = mkBtn('🚨', { right:'146px', bottom:'220px', width:'46px', height:'46px' }, policeButton);
+addEventListener('keydown', e=>{
+  if (e.code === 'KeyR' && !e.repeat) policeButton();
+});
+
+// Анимация мигалок + проверки нарушений
+let beaconPhase = 0;
+updateHooks.push(dt=>{
+  if (!state.started) return;
+  beaconPhase += dt*8;
+  const pc = policeState.copCar;
+  if (pc){
+    const on = policeState.beacons;
+    pc.model.redD.material.emissiveIntensity = on && Math.sin(beaconPhase) > 0 ? 3.2 : 0.05;
+    pc.model.blueD.material.emissiveIntensity = on && Math.sin(beaconPhase) <= 0 ? 3.2 : 0.05;
+  }
+  checkViolations(dt);
+  arrestCheck();
+  btnBeacon.style.display = (policeState.copCar && state.inCar === policeState.copCar) ? 'block' : 'none';
+});
+
+// ---------- Штрафстоянка ----------
+const impoundPos = { x:-60, z:60 };
+(function(){
+  const wallMat = new THREE.MeshStandardMaterial({ color:0x8a7a5a, roughness:0.9 });
+  const w1 = new THREE.Mesh(new THREE.BoxGeometry(30, 2, 0.4), wallMat);
+  w1.position.set(impoundPos.x, 1, impoundPos.z - 12); scene.add(w1);
+  const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.4, 2, 14), wallMat);
+  w2.position.set(impoundPos.x - 15, 1, impoundPos.z - 5); scene.add(w2);
+  colliders.push({ x:impoundPos.x, z:impoundPos.z-12, r:2 }, { x:impoundPos.x-15, z:impoundPos.z-5, r:2 });
+})();
+const impoundState = { fine:0 };
+function evicted(fine){
+  impoundState.fine = fine;
+  showHint('Твоё ТС эвакуировано! Штраф: ' + fine + ' вирт. Забирай на штрафстоянке (северо-запад)');
+}
+function payImpound(){
+  const c = cars.find(x=>x.owned && x !== policeState.copCar);
+  if (!c || impoundState.fine <= 0) return;
+  if (state.money < impoundState.fine){ showHint('Не хватает на штраф. Поработай курьером!'); return; }
+  state.money -= impoundState.fine; impoundState.fine = 0;
+  c.x = impoundPos.x + 4; c.z = impoundPos.z - 6; c.speed = 0;
+  c.model.grp.position.set(c.x, 0, c.z);
+  updateMoney(); saveGame();
+  showHint('Штраф оплачен, машина у ворот стоянки');
+}
+
+// ---------- МУЛЬТИПЛЕЕР (PeerJS) ----------
+const netState = { conn:null, isHost:false, code:'', remoteCar:null, remote:{ x:0, z:0, yaw:0, speed:0 } };
+const myName = 'Игрок' + Math.floor(Math.random()*90+10);
+
+function netLabel(){
+  let el = document.getElementById('netCode');
+  if (!el){
+    el = document.createElement('div');
+    el.id = 'netCode';
+    el.style.cssText = 'color:#9ab;font-size:13px;text-align:center;min-height:18px;';
+    const lobby = document.getElementById('lobby');
+    if (lobby) lobby.insertBefore(el, lobby.children[1] || null);
+  }
+  return el;
+}
+function initPeer(){
+  if (typeof Peer === 'undefined'){ showHint('PeerJS не загрузился — проверь интернет'); return; }
+  const id = 'ts-' + Math.random().toString(36).slice(2, 8);
+  netState.code = id.replace('ts-','');
+  try { peer = new Peer(id); } catch(e){ showHint('Не удалось создать комнату'); return; }
+  peer.on('open', ()=>{ netLabel().textContent = 'Код комнаты: ' + netState.code; });
+  peer.on('connection', conn=>{ netState.isHost = true; setupConn(conn); });
+  peer.on('error', err=>{ showHint('Ошибка сети: ' + (err.type || '')); });
+}
+function joinRoom(code){
+  if (typeof Peer === 'undefined'){ showHint('PeerJS не загрузился — проверь интернет'); return; }
+  if (!peer) initPeer();
+  setTimeout(()=>{
+    if (!peer || !peer.open){ showHint('Сеть ещё не готова, попробуй ещё раз'); return; }
+    setupConn(peer.connect('ts-' + code));
+  }, 600);
+}
+function setupConn(conn){
+  netState.conn = conn;
+  conn.on('open', ()=>{
+    showHint('Соединение установлено!');
+    conn.send({ t:'hello', name:myName });
+  });
+  conn.on('data', handleNet);
+  conn.on('close', ()=>{
+    showHint('Соединение потеряно');
+    if (netState.remoteCar){
+      scene.remove(netState.remoteCar.model.grp);
+      const i = cars.indexOf(netState.remoteCar);
+      if (i >= 0) cars.splice(i, 1);
+      netState.remoteCar = null;
+    }
+    netState.conn = null;
+  });
+}
+function ensureRemoteCar(){
+  if (netState.remoteCar) return netState.remoteCar;
+  const c = spawnVehicle(VEHICLES.find(v=>v.id==='sedan'), -10, 38, 0);
+  c.owned = false;
+  netState.remoteCar = c;
+  return c;
+}
+function handleNet(d){
+  switch (d.t){
+    case 'hello':
+      ensureRemoteCar();
+      addChat(d.name + ' подключился');
+      break;
+    case 'state':
+      {
+        const c = ensureRemoteCar();
+        netState.remote.x = d.x; netState.remote.z = d.z;
+        netState.remote.yaw = d.yaw; netState.remote.speed = d.speed;
+      }
+      break;
+    case 'chat': addChat(d.name + ': ' + d.msg); break;
+    case 'fine':
+      state.money = Math.max(0, state.money - d.fine);
+      updateMoney();
+      showHint('Тебя оштрафовали: -' + d.fine + ' вирт');
+      break;
+    case 'horn': hornSound(d.kind || 'car'); break;
+  }
+}
+function sendNet(d){ if (netState.conn && netState.conn.open) netState.conn.send(d); }
+
+// Синхронизация 12 раз/сек + интерполяция чужой машины
+let netTimer5 = 0;
+updateHooks.push(dt=>{
+  if (!state.started) return;
+  netTimer5 -= dt;
+  if (netTimer5 <= 0){
+    netTimer5 = 1/12;
+    if (state.inCar){
+      sendNet({
+        t:'state',
+        x:Math.round(state.inCar.x*10)/10, z:Math.round(state.inCar.z*10)/10,
+        yaw:+state.inCar.yaw.toFixed(2), speed:Math.round(state.inCar.speed*10)/10
+      });
+    }
+  }
+  const c = netState.remoteCar, r = netState.remote;
+  if (c){
+    c.x += (r.x - c.x) * Math.min(1, dt*8);
+    c.z += (r.z - c.z) * Math.min(1, dt*8);
+    let dy = r.yaw - c.yaw;
+    while (dy > Math.PI) dy -= Math.PI*2;
+    while (dy < -Math.PI) dy += Math.PI*2;
+    c.yaw += dy * Math.min(1, dt*8);
+    c.model.grp.position.set(c.x, 0, c.z);
+    c.model.grp.rotation.y = c.yaw;
+    for (const w of c.model.wheels) w.mesh.rotation.x -= (r.speed/0.34)*dt;
+  }
+});
+
+// ---------- Чат (Y на ПК) ----------
+const chatBox = document.createElement('div');
+chatBox.style.cssText = 'position:fixed;left:10px;top:40px;z-index:22;width:210px;max-height:160px;overflow:hidden;font-size:12px;color:#fff;text-shadow:0 1px 2px #000;display:none;';
+document.body.appendChild(chatBox);
+const chatInput = document.createElement('input');
+chatInput.placeholder = 'Сообщение (Enter — отправить)';
+chatInput.style.cssText = 'position:fixed;left:10px;top:8px;z-index:23;width:200px;padding:6px;border-radius:8px;border:1px solid rgba(255,255,255,.3);background:rgba(20,20,30,.7);color:#fff;display:none;';
+document.body.appendChild(chatInput);
+const chatHistory = [];
+function addChat(msg){
+  chatHistory.push(msg);
+  if (chatHistory.length > 4) chatHistory.shift();
+  chatBox.innerHTML = chatHistory.map(m=>'<div>'+m+'</div>').join('');
+  chatBox.style.display = 'block';
+  clearTimeout(addChat._t);
+  addChat._t = setTimeout(()=>{ chatBox.style.display = 'none'; }, 8000);
+}
+chatInput.addEventListener('keydown', e=>{
+  e.stopPropagation();
+  if (e.key === 'Enter' && chatInput.value.trim()){
+    const msg = chatInput.value.trim();
+    sendNet({ t:'chat', name:myName, msg });
+    addChat('Ты: ' + msg);
+    chatInput.value = ''; chatInput.blur();
+  }
+  if (e.key === 'Escape') chatInput.blur();
+});
+addEventListener('keydown', e=>{
+  if (e.code === 'KeyY' && state.started && chatInput.style.display !== 'block'){
+    chatInput.style.display = 'block'; chatInput.focus();
+    e.preventDefault();
+  }
+});
+
+// Кнопки мультиплеера в лобби
+(function(){
+  const lobby = document.getElementById('lobby');
+  if (!lobby) return;
+  const row = document.createElement('div');
+  row.className = 'row';
+  const bHost = document.createElement('button');
+  bHost.className = 'lbtn sec';
+  bHost.textContent = 'СОЗДАТЬ ИГРУ';
+  bHost.onclick = ()=>{ initPeer(); bHost.textContent = 'ОЖИДАНИЕ...'; };
+  const bJoin = document.createElement('button');
+  bJoin.className = 'lbtn sec';
+  bJoin.textContent = 'ПОДКЛЮЧИТЬСЯ';
+  bJoin.onclick = ()=>{
+    const code = prompt('Введи код комнаты:');
+    if (code && code.trim()) joinRoom(code.trim());
+  };
+  row.appendChild(bHost); row.appendChild(bJoin);
+  lobby.appendChild(row);
+  netLabel();
+})();
+
+// Гудок синхронизируем между игроками
+const _hornBase = hornSound;
+hornSound = function(kind){
+  _hornBase(kind);
+  sendNet({ t:'horn', kind });
+};
+
+// ---------- Взаимодействие E: участок и штрафстоянка ----------
+addEventListener('keydown', e=>{
+  if (e.code === 'KeyE' && state.walking && !e.repeat){
+    if (Math.hypot(player.x-policeCarPos.x, player.z-(policeCarPos.z-4)) < 5 && policeState.status === 'civil') openPoliceExam();
+    if (Math.hypot(player.x-impoundPos.x, player.z-impoundPos.z) < 9 && impoundState.fine > 0) payImpound();
+  }
+});
+
+// Подсказки у объектов
+let hint5T = 0;
+updateHooks.push(dt=>{
+  if (!state.started || !state.walking) return;
+  hint5T = Math.max(0, hint5T - dt);
+  if (hint5T > 0) return;
+  if (Math.hypot(player.x-policeCarPos.x, player.z-(policeCarPos.z-4)) < 5 && policeState.status === 'civil'){
+    showHint('Участок полиции — E: пройти экзамен'); hint5T = 5;
+  } else if (Math.hypot(player.x-impoundPos.x, player.z-impoundPos.z) < 9 && impoundState.fine > 0){
+    showHint('Штрафстоянка — E: оплатить штраф'); hint5T = 5;
+  }
+});
+
+// Периодическое сохранение
+setInterval(()=>{ if (state.started) saveGame(); }, 15000);
+
+/* ============ ФАЙЛ ЗАВЕРШЁН ============ */
+</script>
+</body>
+</html>
