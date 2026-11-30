@@ -3092,5 +3092,39 @@ updateOfflineBar();
 bindBar();
 if(data)enterApp();else authEl.classList.add('show');
 </script>
+  <div id="nav" style="display:flex;gap:8px;padding:10px;background:#0d1b33;border-bottom:1px solid #2a3f66">
+  <button data-tab="tabChats" class="on">💬 Чаты</button>
+  <button data-tab="tabShop">🛒 Магазин</button>
+  <button data-tab="tabFire">🔥 Огоньки</button>
+  <button data-tab="tabMe">👤 Профиль</button>
+</div>
+
+<div class="tabView on" id="tabChats">
+  <div id="chatList" style="padding:8px"></div>
+  <div id="msgsEl" style="background:#0f1e40;padding:12px;min-height:400px;color:#fff"></div>
+  <div id="bar" style="margin-top:12px;padding:10px;background:#1a2e55;border-radius:12px">
+    <input id="inpEl" type="text" placeholder="Сообщение..." style="width:100%;padding:10px;border:none;border-radius:8px;margin-right:8px">
+    <button id="send" style="padding:10px 16px;background:#ff4d8d;color:white;border:none;border-radius:8px;cursor:pointer">Отправить</button>
+    <div id="barNote" class="note" style="display:none;color:#ffaa00;margin-top:6px"></div>
+  </div>
+</div>
+
+<div class="tabView" id="tabShop">
+  <h3>Магазин</h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;padding:8px">
+    <div id="shopGifts"></div>
+    <div id="shopBgs"></div>
+    <div id="shopFrames"></div>
+    <div id="shopSkins"></div>
+  </div>
+</div>
+
+<div class="tabView" id="tabFire">
+  <h3>Огоньки</h3>
+  <div id="fireList" style="padding:8px"></div>
+</div>
+
+<div class="tabView" id="tabMe">
+  <div id="meCard" style="padding:20px;background:#1a2e55;border-radius:16px">
 </body>
 </html>
