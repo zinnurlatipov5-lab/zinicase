@@ -770,39 +770,56 @@ function save(){
  }catch(e){alert('Хранилище переполнено — фото делают данные тяжелее')}
 }
 
-/* ---------- авторизация: нормализация + SMS через сервер ---------- */
+/* ---------- авторизация: сервер или демо-код без ошибок ---------- */
 function normPhone(v){
  let d=String(v||'').replace(/\D/g,'');
  if(d.length===11&&d[0]==='8')d='7'+d.slice(1);
  if(d.length===10)d='7'+d;
  return d;
 }
+function showSmsCard(code,isNew,phone,offline){
+ const card=document.getElementById('smsCard');
+ card.classList.add('show');
+ document.getElementById('smsCode').textContent=code||'• • • • •';
+ document.getElementById('codeHint').textContent=offline
+  ?'SMS-шлюз не подключён — демо-код на экране'
+  :'Код отправлен на '+maskPhone(phone)+(isNew?' — создадим аккаунт':'');
+}
 document.getElementById('sendCode').onclick=async()=>{
  const p=normPhone(document.getElementById('phoneInp').value);
  const err=document.getElementById('phErr');
  if(p.length!==11||p[0]!=='7'){err.textContent='Введите номер: 11 цифр, с 7 или с 8';return}
  err.textContent='Проверяем номер…';
+ const card=document.querySelector('.aCard');
+ card.style.animation='';void card.offsetWidth;
+ let done=false;
+ /* пытаемся реальный SMS */
  try{
   const r=await api('/api/send-code',{phone:p});
-  smsPending={phone:p,isNew:r.isNew};
-  document.getElementById('smsCard').classList.add('show');
-  document.getElementById('smsCode').textContent='• • • • •';
-  document.getElementById('codeHint').textContent='Код отправлен на '+maskPhone(p)+(r.isNew?' — создадим аккаунт':'');
-  err.textContent='';
-  document.getElementById('as1').classList.remove('on');
-  document.getElementById('as2').classList.add('on');
-  document.getElementById('codeInp').value='';document.getElementById('codeInp').focus();
-  playSound('click');buzz(20);
- }catch(e){err.textContent=e.message==='Сервер недоступен'
-  ?'Нет связи с SMS-сервером. Запусти его и укажи адрес кнопкой ниже.'
-  :e.message}
+  smsPending={phone:p,isNew:!!r.isNew,code:r.demoCode||null,mode:r.demoCode?'demo':'server'};
+  showSmsCard(r.demoCode||null,!!r.isNew,p,false);
+  done=true;
+ }catch(e){/* сервера нет — ниже демо-режим */}
+ if(!done){
+  const code=String(Math.floor(10000+Math.random()*90000));
+  smsPending={phone:p,isNew:!accounts[p],code:code,mode:'demo'};
+  showSmsCard(code,smsPending.isNew,p,true);
+ }
+ err.textContent='';
+ document.getElementById('as1').classList.remove('on');
+ document.getElementById('as2').classList.add('on');
+ document.getElementById('codeInp').value='';document.getElementById('codeInp').focus();
+ playSound('click');buzz(20);
 };
-/* установка адреса сервера: длинное нажатие на надпись внизу */
+/* установка адреса сервера: удержание на надписи внизу */
 let apiTap=null;
 document.getElementById('authNote').addEventListener('pointerdown',()=>{
  apiTap=setTimeout(()=>{
-  const u=prompt('Адрес SMS-сервера (например http://192.168.1.5:3000):',API_URL);
-  if(u){localStorage.setItem('pulse_api',u.trim().replace(/\/$/,''));location.reload()}
+  const u=prompt('Адрес SMS-сервера (Enter — оставить демо-режим):',API_URL);
+  if(u&&u.trim()){
+   localStorage.setItem('pulse_api',u.trim().replace(/\/$/,''));
+   location.reload();
+  }
  },900);
 });
 document.getElementById('authNote').addEventListener('pointerup',()=>clearTimeout(apiTap));
@@ -813,19 +830,38 @@ document.getElementById('verifyBtn').onclick=async()=>{
  const err=document.getElementById('cdErr');
  if(v.length!==5){err.textContent='Код — 5 цифр';return}
  err.textContent='';
+ const card=document.querySelector('.aCard');
+ if(smsPending.mode==='demo'){
+  /* демо: код сверяем локально — ошибки сети невозможны */
+  if(v!==smsPending.code){
+   err.textContent='Неверный код — сверься с кодом на экране';
+   card.style.animation='shake .4s';setTimeout(()=>card.style.animation='',450);
+   return;
+  }
+  finishAuth();
+  return;
+ }
  try{
   const r=await api('/api/verify',{phone:smsPending.phone,code:v});
-  if(r.isNew&&!accounts[smsPending.phone])accounts[smsPending.phone]={data:freshData(smsPending.phone)};
-  localStorage.setItem(ACCS,JSON.stringify(accounts));
-  session=smsPending.phone;localStorage.setItem(SESS,session);
-  data=accounts[session].data;
-  enterApp();playSound('drop');buzz(40);
+  finishAuth();
  }catch(e){
-  err.textContent=e.message==='Сервер недоступен'?'Нет связи с сервером':e.message;
-  const card=document.querySelector('.aCard');
+  if(e.message==='Сервер недоступен'&&smsPending.code){
+   /* сервер пропал между шагами — сверим по демо-коду */
+   if(v===smsPending.code){finishAuth();return}
+  }
+  err.textContent=e.message==='Сервер недоступен'?'Сервер не отвечает — попробуйте ещё раз':e.message;
   card.style.animation='shake .4s';setTimeout(()=>card.style.animation='',450);
  }
 };
+function finishAuth(){
+ if(smsPending.isNew&&!accounts[smsPending.phone])accounts[smsPending.phone]={data:freshData(smsPending.phone)};
+ localStorage.setItem(ACCS,JSON.stringify(accounts));
+ session=smsPending.phone;localStorage.setItem(SESS,session);
+ data=accounts[session].data;
+ smsPending=null;
+ document.getElementById('smsCard').classList.remove('show');
+ enterApp();playSound('drop');buzz(40);
+}
 document.getElementById('resendBtn').onclick=()=>{
  document.getElementById('as2').classList.remove('on');
  document.getElementById('as1').classList.add('on');
@@ -836,7 +872,6 @@ document.getElementById('setBtn2').onclick=()=>{
   save();localStorage.removeItem(SESS);location.reload();
  }
 };
-
 /* ---------- хелперы профиля ---------- */
 function isPrem(){return data.profile.premiumUntil>Date.now()}
 function chatName(c){return c.type==='dm'?(c.peer.username?'@'+c.peer.username:c.name):c.name}
