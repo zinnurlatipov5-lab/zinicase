@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Мессенджер</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;font-family:Arial,sans-serif;background:#17212b;display:flex}
+#side{width:300px;background:#17212b;border-right:1px solid #0d131a;display:flex;flex-direction:column}
+#side header{padding:12px;color:#fff;font-weight:bold;border-bottom:1px solid #0d131a}
+#list{flex:1;overflow-y:auto}
+.chat{padding:12px;cursor:pointer;display:flex;gap:10px;align-items:center}
+.chat:hover{background:#202b36}
+.chat.active{background:#2b5278}
+.av{width:44px;height:44px;border-radius:50%;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:bold;flex-shrink:0}
+.cn{color:#fff;font-size:14px}
+.cm{color:#8a97a5;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+#main{flex:1;display:flex;flex-direction:column}
+#hdr{padding:14px;background:#17212b;border-bottom:1px solid #0d131a;color:#fff;font-weight:bold}
+#msgs{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:6px}
+.m{max-width:70%;padding:8px 12px;border-radius:14px;color:#fff;word-wrap:break-word}
+.m.in{background:#1d2a35;align-self:flex-start}
+.m.out{background:#2b5278;align-self:flex-end}
+#bar{display:flex;gap:8px;padding:10px;background:#17212b;border-top:1px solid #0d131a}
+#bar input{flex:1;padding:11px;border-radius:20px;border:1px solid #2a3947;background:#242f3d;color:#fff;outline:none;font-size:14px}
+#bar button{padding:0 22px;border:none;border-radius:20px;background:#2b5278;color:#fff;cursor:pointer;font-weight:bold}
+@media(max-width:600px){#side{width:110px}.cm{display:none}.cn{font-size:12px}}
+</style>
+</head>
+<body>
+<div id="side">
+  <header>Мессенджер</header>
+  <div id="list"></div>
+</div>
+<div id="main">
+  <div id="hdr">Выбери чат</div>
+  <div id="msgs"></div>
+  <div id="bar">
+    <input id="inp" placeholder="Сообщение...">
+    <button id="send">➤</button>
+  </div>
+</div>
+<script>
+const KEY = 'msg_data';
+let data = JSON.parse(localStorage.getItem(KEY) || 'null') || {
+  chats: [
+    { id:1, name:'Анна', color:'#e17076', msgs:[
+      { w:'them', t:'Привет!', h:'09:12' },
+      { w:'me', t:'Привет 👋', h:'09:14' } ] },
+    { id:2, name:'Рабочий', color:'#6db3f2', msgs:[
+      { w:'them', t:'Встреча в 15:00', h:'11:02' } ] }
+  ],
+  act: 1
+};
+function save(){ localStorage.setItem(KEY, JSON.stringify(data)); }
+function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+const listEl = document.getElementById('list'),
+      msgsEl = document.getElementById('msgs'),
+      hdrEl  = document.getElementById('hdr'),
+      inpEl  = document.getElementById('inp');
+
+function drawList(){
+  listEl.innerHTML = '';
+  data.chats.forEach(c => {
+    const last = c.msgs.length ? c.msgs[c.msgs.length-1] : null;
+    const div = document.createElement('div');
+    div.className = 'chat' + (c.id === data.act ? ' active' : '');
+    div.innerHTML =
+      `<div class="av" style="background:${c.color}">${esc(c.name[0])}</div>` +
+      `<div><div class="cn">${esc(c.name)}</div>` +
+      `<div class="cm">${last ? esc(last.t) : ''}</div></div>`;
+    div.onclick = () => { data.act = c.id; save(); drawAll(); };
+    listEl.appendChild(div);
+  });
+}
+function drawMsgs(){
+  const c = data.chats.find(x => x.id === data.act);
+  if (!c) return;
+  hdrEl.textContent = c.name;
+  msgsEl.innerHTML = '';
+  c.msgs.forEach(m => {
+    const d = document.createElement('div');
+    d.className = 'm ' + (m.w === 'me' ? 'out' : 'in');
+    d.textContent = m.t;
+    msgsEl.appendChild(d);
+  });
+  msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+function drawAll(){ drawList(); drawMsgs(); }
+
+function sendMsg(){
+  const t = inpEl.value.trim();
+  if (!t) return;
+  const c = data.chats.find(x => x.id === data.act);
+  if (!c) return;
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2,'0') + ':' + String(now.getMinutes()).padStart(2,'0');
+  c.msgs.push({ w:'me', t, h });
+  inpEl.value = '';
+  save(); drawAll();
+  /* СЕРВЕР: тут будет отправка на сервер вместо локального ответа */
+  setTimeout(() => {
+    const reps = ['Ок 👍','Понял','Ага','Сейчас посмотрю','Хорошо'];
+    const nh = String(new Date().getHours()).padStart(2,'0') + ':' +
+               String(new Date().getMinutes()).padStart(2,'0');
+    c.msgs.push({ w:'them', t:reps[Math.floor(Math.random()*reps.length)], h:nh });
+    save();
+    if (data.act === c.id) drawAll();
+  }, 1500);
+}
+document.getElementById('send').onclick = sendMsg;
+inpEl.addEventListener('keydown', e => { if (e.key === 'Enter') sendMsg(); });
+
+drawAll();
+</script>
+</body>
+</html>
