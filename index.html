@@ -57,8 +57,11 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .chat{padding:10px 12px;border-radius:18px;cursor:pointer;display:flex;gap:11px;align-items:center;transition:background .12s}
 .chat:hover{background:var(--hov)}
 .chat.active{background:var(--act);box-shadow:inset 0 0 0 2px var(--acc1)}
-.av{width:44px;height:44px;border-radius:50%;flex-shrink:0;overflow:hidden}
+.av{width:44px;height:44px;border-radius:50%;flex-shrink:0;overflow:hidden;position:relative}
 .av img,.av svg{width:100%;height:100%;object-fit:cover;display:block}
+.ubadge{position:absolute;top:-4px;right:-4px;background:var(--acc1);color:#fff;font-size:11px;
+  font-weight:900;min-width:20px;height:20px;border-radius:10px;display:flex;align-items:center;
+  justify-content:center;padding:0 5px;box-shadow:0 2px 8px rgba(255,126,95,.5)}
 .cinfo{min-width:0;flex:1}
 .cn{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cm{color:var(--mut);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -79,9 +82,31 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 #hdrSub{font-size:12px;color:var(--mut);display:flex;gap:8px;align-items:center}
 .streakChip{font-weight:900;color:#e8912f;font-size:12px;animation:streakPulse .6s ease}
 @keyframes streakPulse{0%{transform:scale(1.5)}100%{transform:scale(1)}}
+#searchBtn{border:none;background:var(--field);width:36px;height:36px;border-radius:12px;
+  cursor:pointer;font-size:15px;flex-shrink:0}
+#srchIn{flex:1;padding:9px 14px;border-radius:14px;border:2px solid var(--acc1);outline:none;
+  font-size:13px;background:var(--field);color:var(--text);display:none}
+#srchCnt{font-size:12px;color:var(--acc2);font-weight:800;white-space:nowrap;display:none}
+
+/* закреплённое — стеклянная лента сверху, не как в ТГ */
+#pinbar{position:relative;z-index:2;display:none;align-items:center;gap:10px;margin:10px 4% 0;
+  padding:9px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(12px);
+  border:var(--glassbr);box-shadow:var(--shadow);cursor:pointer;animation:pinIn .4s cubic-bezier(.2,.9,.3,1.2)}
+#pinbar.show{display:flex}
+@keyframes pinIn{from{transform:translateY(-24px) rotate(-1deg);opacity:0}to{transform:translateY(0) rotate(0);opacity:1}}
+#pinbar .pic{width:34px;height:34px;border-radius:50%;background:var(--grad);color:#fff;display:flex;
+  align-items:center;justify-content:center;font-size:14px;flex-shrink:0;transform:rotate(-8deg)}
+#pinbar .pt{min-width:0;flex:1}
+#pinbar .pl1{font-size:11px;font-weight:800;color:var(--acc1)}
+#pinbar .pl2{font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pinbar .pun{border:none;background:transparent;color:var(--mut);cursor:pointer;font-size:14px;padding:4px}
 
 #msgs{position:relative;z-index:1;flex:1;overflow-y:auto;padding:20px 6% 14px;
   display:flex;flex-direction:column;gap:12px}
+#downBtn{position:absolute;right:20px;bottom:90px;z-index:3;width:44px;height:44px;border:none;
+  border-radius:50%;background:var(--grad);color:#fff;font-size:18px;cursor:pointer;
+  box-shadow:0 6px 16px rgba(255,126,95,.4);display:none}
+#downBtn.show{display:block;animation:pop .2s ease}
 
 .msg{display:flex;gap:10px;max-width:78%;align-self:flex-start;animation:pop .22s ease;position:relative}
 .msg.me{align-self:flex-end;flex-direction:row-reverse}
@@ -89,19 +114,43 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .msg .mav{width:36px;height:36px;border-radius:50%;overflow:hidden;flex-shrink:0;margin-top:3px;
   box-shadow:0 3px 8px rgba(0,0,0,.15)}
 .msg .mav img,.msg .mav svg{width:100%;height:100%;object-fit:cover;display:block}
+/* склейка: без аватарки, лесенка */
+.msg.cont{margin-top:-10px;gap:0}
+.msg.cont .mav{visibility:hidden}
+.msg.cont .body{border-radius:8px 18px 18px 5px}
+.msg.me.cont .body{border-radius:18px 8px 18px 18px}
 .body{min-width:0;padding:10px 15px;border-radius:18px 18px 18px 5px;
   background:var(--glass);backdrop-filter:blur(10px);border:var(--glassbr);box-shadow:var(--shadow)}
 .msg.me .body{background:var(--grad);color:#fff;border-radius:18px 18px 5px 18px;border:none}
 .who{font-size:11.5px;font-weight:800;color:var(--acc2);margin-bottom:3px}
 .msg.me .who{color:rgba(255,255,255,.85)}
 .txt{font-size:14px;line-height:1.45;white-space:pre-wrap;word-wrap:break-word}
-.foot{display:flex;justify-content:flex-end;gap:6px;align-items:center;margin-top:4px}
+.mimg{max-width:100%;border-radius:12px;margin-top:4px;cursor:pointer;display:block}
+.foot{display:flex;justify-content:flex-end;gap:6px;align-items:center;margin-top:4px;flex-wrap:wrap}
 .tm{font-size:10.5px;color:var(--mut)}
 .msg.me .tm{color:rgba(255,255,255,.75)}
 .badge{font-size:10.5px}
+.edt{font-size:10px;color:var(--mut);font-style:italic}
+.msg.me .edt{color:rgba(255,255,255,.7)}
 .msg.burnt{opacity:.7;font-style:italic}
 .msg.pending{opacity:.65}
 .msg.pending .body{border:2px dashed var(--mut);background:transparent;backdrop-filter:none;box-shadow:none}
+/* цитата ответа */
+.rpl{border-left:3px solid var(--acc1);padding:4px 8px;margin-bottom:5px;border-radius:6px;
+  background:var(--field);cursor:pointer;font-size:11.5px}
+.msg.me .rpl{background:rgba(255,255,255,.2);border-color:rgba(255,255,255,.6)}
+.rpl .rn{font-weight:800;color:var(--acc2)}
+.msg.me .rpl .rn{color:rgba(255,255,255,.9)}
+.rpl .rt{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:220px}
+.msg.me .rpl .rt{color:rgba(255,255,255,.8)}
+.fw{font-size:11px;color:var(--mut);font-style:italic;margin-bottom:3px}
+.msg.me .fw{color:rgba(255,255,255,.75)}
+/* фитиль сгорания */
+.wick{display:block;height:4px;border-radius:2px;background:var(--gold);margin-bottom:5px;
+  animation:wickOut 10s linear forwards}
+@keyframes wickOut{from{width:100%}to{width:0}}
+.msg.flash .body{animation:flashB .8s ease}
+@keyframes flashB{0%,100%{box-shadow:var(--shadow)}40%{box-shadow:0 0 0 4px rgba(242,193,78,.6),var(--shadow)}}
 
 .gcardMsg{align-self:center !important;max-width:280px;width:88%;text-align:center;cursor:pointer;
   padding:18px;border-radius:24px;background:var(--solid);border:2px solid var(--line);
@@ -117,6 +166,10 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .gcardMsg .gn{font-weight:900;font-size:16px;color:var(--acc2)}
 .gcardMsg .gfrom{font-size:12px;color:var(--mut);margin-top:4px}
 .gcardMsg .gtap{font-size:10.5px;color:var(--acc1);font-weight:800;margin-top:6px;letter-spacing:.4px}
+
+/* дата-разделитель */
+.dsep{align-self:center;font-size:11px;font-weight:800;color:var(--mut);background:var(--glass);
+  border:var(--glassbr);border-radius:12px;padding:4px 14px;backdrop-filter:blur(10px)}
 
 .rbar{position:absolute;top:-38px;left:44px;display:none;gap:2px;background:var(--solid);
   border:1px solid var(--line);border-radius:22px;padding:4px 8px;box-shadow:var(--shadow);z-index:6}
@@ -138,6 +191,15 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 
 #bar{position:relative;z-index:2;display:flex;gap:8px;padding:12px 14px;align-items:center;
   background:var(--glass);backdrop-filter:blur(14px);border-top:var(--glassbr);flex-wrap:wrap}
+#rplBar{position:relative;z-index:2;display:none;align-items:center;gap:10px;margin:0 14px;padding:8px 14px;
+  background:var(--glass);backdrop-filter:blur(12px);border-radius:0 0 16px 16px;border:var(--glassbr);border-top:none;
+  animation:pinIn .25s ease}
+#rplBar.show{display:flex}
+#rplBar .rl{flex:1;min-width:0}
+#rplBar .rn{font-size:11px;font-weight:800;color:var(--acc1)}
+#rplBar .rt{font-size:12px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#rplBar button{border:none;background:transparent;cursor:pointer;font-size:15px;color:var(--mut)}
+#rplBar .ric{font-size:18px}
 #barBtns{display:flex;gap:4px}
 #barBtns button{width:38px;height:38px;border:none;border-radius:14px;background:var(--field);
   cursor:pointer;font-size:16px;opacity:.55}
@@ -148,6 +210,22 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 #send{width:44px;height:44px;border:none;border-radius:50%;background:var(--grad);color:#fff;
   font-size:17px;cursor:pointer;box-shadow:0 6px 16px rgba(255,126,95,.4);flex-shrink:0}
 #send:hover{transform:scale(1.06)}
+
+/* контекстное меню */
+#ctx{position:fixed;z-index:90;display:none;flex-direction:column;min-width:170px;
+  background:var(--solid);border-radius:16px;box-shadow:0 16px 40px rgba(20,10,50,.35);
+  padding:6px;animation:pop .15s ease}
+#ctx.show{display:flex}
+#ctx button{border:none;background:transparent;text-align:left;padding:9px 12px;border-radius:10px;
+  cursor:pointer;font-size:13px;font-weight:600;color:var(--text)}
+#ctx button:hover{background:var(--hov)}
+#ctx button.dgr{color:#e17076}
+
+/* лайтбокс картинки */
+#lbox{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;
+  background:rgba(10,5,25,.9);backdrop-filter:blur(8px);cursor:zoom-out}
+#lbox.show{display:flex}
+#lbox img{max-width:92vw;max-height:88vh;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.6);animation:pop .25s ease}
 
 /* ===== Окна ===== */
 .ovl{position:fixed;inset:0;background:rgba(20,10,40,.5);z-index:60;display:none;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
@@ -197,6 +275,13 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .tgl.on{background:var(--acc1)}
 .tgl.on i{left:23px}
 
+/* список чатов для пересылки */
+#fwList{display:flex;flex-direction:column;gap:6px;max-height:280px;overflow:auto}
+#fwList .fr{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:14px;
+  background:var(--field);cursor:pointer}
+#fwList .fr:hover{background:var(--hov)}
+#fwList .fr .av{width:36px;height:36px}
+
 /* задания */
 .task{margin-bottom:10px;padding:11px 13px;border-radius:16px;background:var(--field)}
 .task .trow{display:flex;justify-content:space-between;align-items:center;gap:8px}
@@ -212,7 +297,6 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .premBuy{width:100%;padding:11px;border:none;border-radius:14px;cursor:pointer;font-weight:900;
   font-size:13px;background:linear-gradient(135deg,var(--gold),#ff7e5f);color:#3a2a10}
 
-/* витрина подарков */
 #gGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:6px}
 .gcard{padding:12px 6px;border-radius:16px;background:var(--field);cursor:pointer;text-align:center;
   border:2px solid transparent;transition:transform .12s;position:relative}
@@ -222,13 +306,7 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .gcard .gi{width:56px;height:56px;margin:0 auto 6px}
 .gcard .gn{font-size:12.5px;font-weight:800}
 .gcard .gp{font-size:12px;color:var(--coin);font-weight:800}
-#treasure{display:flex;flex-wrap:wrap;gap:8px;min-height:40px}
-#treasure .si{width:46px;height:46px;cursor:pointer;transition:transform .12s;position:relative}
-#treasure .si:hover{transform:scale(1.12)}
-#treasure .si .cnt{position:absolute;right:-4px;bottom:-4px;background:var(--acc1);color:#fff;
-  font-size:10px;font-weight:800;border-radius:8px;padding:0 5px}
 
-/* анимация получения подарка (ускоренная) */
 #reveal{position:fixed;inset:0;z-index:100;display:none;align-items:center;justify-content:center;
   background:rgba(15,8,35,.75);backdrop-filter:blur(6px)}
 #reveal.show{display:flex}
@@ -245,7 +323,6 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
 .conf{position:absolute;top:-20px;width:9px;height:14px;border-radius:3px;animation:cfall linear forwards}
 @keyframes cfall{0%{transform:translateY(-4vh) rotate(0);opacity:1}100%{transform:translateY(105vh) rotate(560deg);opacity:.2}}
 
-/* карточка подарка (без «Чата») */
 .ginfo{display:flex;gap:14px;align-items:center}
 .ginfo .gi{width:86px;height:86px;flex-shrink:0}
 .ginfo .rows{flex:1;min-width:0}
@@ -300,6 +377,7 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
   .pstats{grid-template-columns:repeat(2,1fr)}
   .achGrid{grid-template-columns:repeat(3,1fr)}
   .pwin{width:94vw}
+  .rbar{display:none !important}
 }
 </style>
 </head>
@@ -332,10 +410,25 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
     <div id="hdr">
       <div class="av" id="hdrAv"></div>
       <div><div id="hdrName">Выбери чат</div><div id="hdrSub">Зиничат — твой маленький мир</div></div>
+      <span id="srchCnt"></span>
+      <input id="srchIn" placeholder="Поиск в чате...">
+      <button id="searchBtn" title="Поиск">🔍</button>
+    </div>
+    <div id="pinbar">
+      <div class="pic">📌</div>
+      <div class="pt"><div class="pl1">Закреплено</div><div class="pl2" id="pinText"></div></div>
+      <button class="pun" id="pinUn" title="Открепить">✖</button>
     </div>
     <div id="msgs"><div class="fxwrap" id="fxwrap"></div></div>
+    <button id="downBtn" title="Вниз">↓</button>
+    <div id="rplBar">
+      <span class="ric" id="rplIcon">↩</span>
+      <div class="rl"><div class="rn" id="rplName"></div><div class="rt" id="rplText"></div></div>
+      <button id="rplX">✖</button>
+    </div>
     <div id="bar">
       <div id="barBtns">
+        <button id="imgBtn" title="Картинка">📷</button>
         <button id="giftBtn" title="Подарить">🎁</button>
         <button id="burnBtn" title="Сгорит через 10 с после прочтения">🔥</button>
         <button id="silentBtn" title="Без звука">🔕</button>
@@ -346,6 +439,7 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
     </div>
   </div>
 </div>
+<input type="file" id="fileImg" accept="image/*" hidden>
 
 <!-- ПРОФИЛЬ: просмотр -->
 <div id="viewOvl">
@@ -406,11 +500,20 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
     <div class="lbl">Звук входящих</div>
     <div class="sndRow" id="sndRow"></div>
     <div class="lbl">Фон чата</div>
-    <button class="pickBtn" id="openBgBtn" style="margin-bottom:4px">🖼️ Настроить фон</button>
+    <button class="pickBtn" id="openBgBtn" style="margin-bottom:4px">🖼️ Магазин фонов</button>
     <div class="lbl">Опасная зона</div>
     <button class="pickBtn" id="wipeBtn" style="margin-bottom:4px;border-color:#e17076;color:#e17076">🗑 Стереть все данные</button>
-    <div class="note">Зиничат v8 · заход 1: профиль, ачивки, звания, узоры</div>
+    <div class="note">Зиничат v9 · заход 2: ответы, редактирование, пересылка, поиск, закрепление</div>
     <div class="btns"><button class="ok" id="setClose">Готово</button></div>
+  </div>
+</div>
+
+<!-- Пересылка -->
+<div class="ovl" id="fwOvl">
+  <div class="win">
+    <h3>Переслать в…</h3>
+    <div id="fwList"></div>
+    <div class="btns"><button class="no" id="fwCancel">Отмена</button></div>
   </div>
 </div>
 
@@ -464,7 +567,7 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
   <div class="win">
     <h3>Фон чата</h3>
     <div class="prevBg" id="prevBg"></div>
-    <div class="note">Свою картинку ставить нельзя — фоны продаются за монеты в разделе «Задания» или ниже.</div>
+    <div class="note">Свою картинку ставить нельзя — фоны продаются за монеты.</div>
     <div class="lbl">Магазин фонов</div>
     <div class="patRow" id="bgShop"></div>
     <div class="btns">
@@ -496,47 +599,78 @@ html,body{height:100%;font-family:'Segoe UI',Verdana,sans-serif;background:var(-
   </div>
 </div>
 
+<!-- Контекстное меню -->
+<div id="ctx"></div>
+
+<!-- Лайтбокс -->
+<div id="lbox"><img id="lbImg" alt=""></div>
+
 <script>
-const KEY='zinichat_v8';
-/* миграция с v7 — данные сохраняются */
+const KEY='zinichat_v9';
 let data = JSON.parse(localStorage.getItem(KEY)||'null');
 if(!data){
-  const old = JSON.parse(localStorage.getItem('zinichat_v7')||'null');
+  const old = JSON.parse(localStorage.getItem('zinichat_v8')||'null');
   if(old){
     data = old;
-    let n=0; (data.chats||[]).forEach(c=>n+=(c.msgs||[]).filter(m=>m.w==='me').length);
-    data.profile = Object.assign(data.profile||{}, {
-      created:Date.now(), hair:'short', pattern:null, private:false,
-      streak:{d:'',n:0}, stats:{msgs:n,react:0,giftGiven:0,gifts:0}, ach:{} });
-    data.shelf = data.shelf||[];
-    data.tasks = data.tasks||{date:'',c:{msgs:0,react:0,gift:0,burn:0,big:0,warm:0},claimed:{}};
+    data.drafts = data.drafts||{};
+    (data.chats||[]).forEach(c=>{
+      c.unread = c.unread||0; c.pin = c.pin||null;
+      (c.msgs||[]).forEach(m=>{ m.d = m.d||todayStr(); m.rp=m.rp||null; });
+    });
+    data.profile = Object.assign(data.profile||{}, {});
+    if(!data.profile.created) data.profile.created=Date.now();
+    if(!data.profile.stats) data.profile.stats={msgs:0,react:0,giftGiven:0,gifts:0};
+    if(!data.profile.ach) data.profile.ach={};
+    if(!data.profile.hair) data.profile.hair='short';
+    if(!data.profile.streak) data.profile.streak={d:'',n:0};
   }
 }
 if(!data){
+  const T=todayStr();
   data = {
     profile:{ name:'Гость', bio:'в сети', now:null, nowUntil:0, color:'#ff7e5f',
       photo:null, hair:'short', pattern:null, bg:null, dark:false, sound:'drop',
       points:50, premiumUntil:0, private:false, created:Date.now(),
-      streak:{d:'',n:0}, stats:{msgs:0,react:0,giftGiven:0,gifts:0}, ach:{} },
+      streak:{d:'',n:0}, stats:{msgs:0,react:0,giftGiven:0,gifts:0}, ach:{}, ownedBg:[] },
     shelf:[],
+    drafts:{},
     chats:[
-      { id:1, name:'Анна', color:'#e17076', msgs:[
-        { id:11, w:'them', t:'Привет! Ну как проект?', h:'09:12' },
-        { id:12, w:'me', t:'Привет, идёт потихоньку', h:'09:14', re:{'🔥':1} } ] },
-      { id:2, name:'Максим', color:'#6db3f2', msgs:[
-        { id:21, w:'them', t:'Слушай, а во сколько завтра?', h:'11:02' } ] }
+      { id:1, name:'Анна', color:'#e17076', pin:null, unread:0, msgs:[
+        { id:11, w:'them', t:'Привет! Ну как проект?', h:'09:12', d:T },
+        { id:12, w:'me', t:'Привет, идёт потихоньку', h:'09:14', d:T, re:{'🔥':1} } ] },
+      { id:2, name:'Максим', color:'#6db3f2', pin:null, unread:0, msgs:[
+        { id:21, w:'them', t:'Слушай, а во сколько завтра?', h:'11:02', d:T } ] }
     ],
     act:1,
     tasks:{ date:'', c:{msgs:0,react:0,gift:0,burn:0,big:0,warm:0}, claimed:{} }
   };
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(data)); }
-  catch(e){ alert('Хранилище переполнено'); } }
+  catch(e){ alert('Хранилище переполнено — картинки делают чат тяжелее'); } }
 function esc(s){ const d=document.createElement('div'); d.textContent=(s==null?'':String(s)); return d.innerHTML; }
 function nowH(){ const n=new Date(); return String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0'); }
 function todayStr(){ const d=new Date(); return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate(); }
 function isPrem(){ return data.profile.premiumUntil > Date.now(); }
 function giftDef(gid){ return GIFTS.find(g=>g.id===gid) || { id:gid, name:'Подарок', price:0, prem:false }; }
+function snippet(s,n){ s=String(s||''); return s.length>n? s.slice(0,n)+'…' : s; }
+function dateLabel(ds){
+  if(!ds) return '';
+  if(ds===todayStr()) return 'Сегодня';
+  const y=new Date(); y.setDate(y.getDate()-1);
+  if(ds===y.getFullYear()+'-'+(y.getMonth()+1)+'-'+y.getDate()) return 'Вчера';
+  const [Y,M,D]=ds.split('-').map(Number);
+  const mo=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+  return D+' '+mo[M-1];
+}
+function shrink(file, maxSide, cb){
+  const img=new Image(), url=URL.createObjectURL(file);
+  img.onload=()=>{ const c=document.createElement('canvas');
+    const k=Math.min(1, maxSide/Math.max(img.width,img.height));
+    c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    URL.revokeObjectURL(url); cb(c.toDataURL('image/jpeg',0.85)); };
+  img.src=url;
+}
 
 /* ===== ПЕРСОНЫ-СИЛУЭТЫ ===== */
 const HAIR_LIST=['short','long','curly','bun','cap'];
@@ -585,13 +719,11 @@ const PATTERNS=[
 ];
 function patternBG(){ const p=PATTERNS.find(x=>x.id===data.profile.pattern); return p?p.bg:null; }
 
-/* ===== ЗВАНИЕ ===== */
 function rankName(){
   const n=data.profile.stats.msgs;
   return n>=200?'Легенда 🏆':n>=50?'Оратор 🎤':n>=10?'Болтун 💬':'Наблюдатель 👀';
 }
 
-/* ===== АЧИВКИ ===== */
 const ACHS=[
   {id:'first_msg', e:'💬', name:'Первые слова',  cond:()=>data.profile.stats.msgs>=1},
   {id:'msg100',    e:'💯', name:'Сотка',         cond:()=>data.profile.stats.msgs>=100},
@@ -613,7 +745,6 @@ function checkAch(){
   });
 }
 
-/* ===== СЕРИЯ ОГОНЬКА ===== */
 function touchStreak(){
   const d=todayStr(), s=data.profile.streak;
   if(s.d===d) return;
@@ -770,7 +901,8 @@ function buyPremium(){
 /* ===== КЛИЕНТ ===== */
 const listEl=document.getElementById('list'), msgsEl=document.getElementById('msgs'),
       hdrName=document.getElementById('hdrName'), hdrSub=document.getElementById('hdrSub'),
-      hdrAv=document.getElementById('hdrAv'), inpEl=document.getElementById('inp');
+      hdrAv=document.getElementById('hdrAv'), inpEl=document.getElementById('inp'),
+      rplBar=document.getElementById('rplBar');
 
 const RE_LIST=['❤️','🔥','😂','👍','😢','😮'];
 const MOOD_WORDS={
@@ -779,8 +911,9 @@ const MOOD_WORDS={
   love:/люблю|целу|обним|сердц|нежн/,
   angry:/бесит|ненави|раздраж|надоел/
 };
-const MEME_REPLIES=['Ахах ну ты даёшь 😂','Это в музей надо','Легендарно','Скриню себе','Ну ты и прабл','Кринж... но одобряю','Это должно быть в учебнике','Не смешно. Шучу, смешно 😆'];
-let burnNext=false, silentNext=false, laterPending=null, moodTimer=null;
+const MEME_REPLIES=['Ахах ну ты даёшь 😂','Это в музей надо','Легендарно','Скриню себе','Кринж… но одобряю','Это должно быть в учебнике','Не смешно. Шучу, смешно 😆','Ну ты и прабл','Читал и плакал (от смеха)','+сигма'];
+let burnNext=false, silentNext=false, laterPending=null, moodTimer=null,
+    pendingImg=null, replyTarget=null, editingId=null, searchQ='', searchActive=false;
 
 function applyTheme(){
   document.body.classList.toggle('dark', !!data.profile.dark);
@@ -789,7 +922,7 @@ function applyTheme(){
 function applyBg(){
   const main=document.getElementById('main');
   if(data.profile.bg){
-    main.style.backgroundImage=`url(${data.profile.bg})`;
+    main.style.backgroundImage=data.profile.bg;
     main.style.backgroundSize='cover'; main.style.backgroundPosition='center';
     document.getElementById('blobs').style.display='none';
   } else {
@@ -813,6 +946,7 @@ function listPreview(c){
   const last=real.length?real[real.length-1]:null;
   if(!last) return 'нет сообщений';
   if(last.gift) return '🎁 '+giftDef(last.gift).name;
+  if(last.img && !last.t) return '📷 фото';
   if(last.burnt) return '🔥 сгорело';
   return (last.w==='me'?'Вы: ':'')+last.t;
 }
@@ -821,14 +955,23 @@ function drawList(){
   data.chats.forEach(c=>{
     const d=document.createElement('div');
     d.className='chat'+(c.id===data.act?' active':'');
-    d.innerHTML=`<div class="av" style="background:${c.color}">${avHTML(c)}</div>
+    d.innerHTML=`<div class="av" style="background:${c.color}">${avHTML(c)}
+      ${c.unread?`<span class="ubadge">${Math.min(c.unread,99)}</span>`:''}</div>
       <div class="cinfo"><div class="cn">${esc(c.name)}</div>
       <div class="cm">${esc(listPreview(c))}</div></div>`;
-    d.onclick=()=>{ data.act=c.id; save(); drawAll(); };
+    d.onclick=()=>{ data.act=c.id; c.unread=0; save(); drawAll(); };
     listEl.appendChild(d);
   });
 }
-function msgHTML(m,c){
+function visibleCount(c){
+  if(!searchActive || !searchQ) return c.msgs.length;
+  const q=searchQ.toLowerCase();
+  return c.msgs.filter(m=>{
+    if(m.gift) return false;
+    return (m.t||'').toLowerCase().includes(q) || (m.rp&&m.rp.text.toLowerCase().includes(q));
+  }).length;
+}
+function msgHTML(m,c,cont){
   if(m.gift){
     const g=giftDef(m.gift);
     return `<div class="gi">${GART[m.gift]||''}</div>
@@ -840,16 +983,47 @@ function msgHTML(m,c){
     ? `<div class="res">${Object.entries(m.re).map(([e,n])=>
         `<span class="re ${m.mineRe && m.mineRe.includes(e)?'mine':''}" data-e="${e}">${e} ${n}</span>`).join('')}</div>`:'';
   const tm = m.pending ? `⏰ ${esc(m.willAt||'')}` : esc(m.h||'');
-  const txt = m.burnt ? '🔥 Сообщение сгорело' : esc(m.t);
-  return `<div class="mav" style="background:${m.w==='me'?data.profile.color:c.color}">${m.w==='me'?avHTML(data.profile):avHTML(c)}</div>
+  const reply = m.rp ? `<div class="rpl"><div class="rn">↩ ${esc(m.rp.who)}</div><div class="rt">${esc(m.rp.text)}</div></div>` : '';
+  const fwd = m.fw ? `<div class="fw">↪ переслано от ${esc(m.fw)}</div>` : '';
+  const img = m.img ? `<img class="mimg" src="${m.img}" alt="фото">` : '';
+  const wick = (m.burn && !m.burnt) ? '<i class="wick"></i>' : '';
+  const txt = m.burnt ? '🔥 Сообщение сгорело' : esc(m.t||'');
+  return `${cont?'':`<div class="mav" style="background:${m.w==='me'?data.profile.color:c.color}">${m.w==='me'?avHTML(data.profile):avHTML(c)}</div>`}
     <div class="body">
-      <div class="who">${m.w==='me'?esc(data.profile.name):esc(c.name)}</div>
-      <div class="txt">${txt}</div>${res}
+      ${wick}
+      ${cont?'':`<div class="who">${m.w==='me'?esc(data.profile.name):esc(c.name)}</div>`}
+      ${fwd}${reply}
+      ${img}<div class="txt">${txt}</div>${res}
       <div class="foot"><span class="tm">${tm}</span>
+      ${m.ed?'<span class="edt">✎ изменено</span>':''}
       ${m.burn?'<span class="badge">🔥</span>':''}${m.silent?'<span class="badge">🔕</span>':''}</div>
     </div>
     ${m.burnt?'':`<div class="rbar">${RE_LIST.map(e=>
       `<button class="rbtn" data-e="${e}">${e}</button>`).join('')}</div>`}`;
+}
+function drawPin(c){
+  const bar=document.getElementById('pinbar');
+  if(c.pin){
+    const m=c.msgs.find(x=>x.id===c.pin);
+    if(m){
+      bar.classList.add('show');
+      document.getElementById('pinText').textContent = m.gift
+        ? '🎁 '+giftDef(m.gift).name : snippet(m.t||'📷 фото', 60);
+      bar.onclick=(e)=>{
+        if(e.target.id==='pinUn') return;
+        const idx=c.msgs.indexOf(m);
+        jumpTo(idx);
+      };
+    } else { c.pin=null; bar.classList.remove('show'); }
+  } else bar.classList.remove('show');
+}
+function jumpTo(idx){
+  const row=msgsEl.querySelector(`.msg[data-i="${idx}"]`);
+  if(row){
+    row.scrollIntoView({behavior:'smooth',block:'center'});
+    row.classList.add('flash');
+    setTimeout(()=>row.classList.remove('flash'),900);
+  }
 }
 function drawMsgs(){
   const c=data.chats.find(x=>x.id===data.act); if(!c) return;
@@ -857,24 +1031,186 @@ function drawMsgs(){
   hdrSub.innerHTML='личный чат'+(data.profile.streak.n>=2?`<span class="streakChip" id="streakChip">🔥 ${data.profile.streak.n}</span>`:'');
   hdrAv.style.background=c.color; hdrAv.innerHTML=avHTML(c);
   msgsEl.innerHTML='<div class="fxwrap"></div>';
+  let prev=null, contRun=0;
+  let lastD='';
+  const q=searchActive?searchQ.toLowerCase():'';
+  let found=0;
   c.msgs.forEach((m,i)=>{
     if(m.burn && !m.burnt && !m.burnAt) m.burnAt=Date.now()+10000;
     if(m.burn && m.burnAt && Date.now()>m.burnAt && !m.burnt) m.burnt=true;
+    if(searchActive && q && !m.gift){
+      if(!((m.t||'').toLowerCase().includes(q) || (m.rp&&m.rp.text.toLowerCase().includes(q)))) return;
+    }
+    if(m.gift) found++;
+    /* дата-разделитель */
+    if(m.d && m.d!==lastD){
+      lastD=m.d;
+      const s=document.createElement('div');
+      s.className='dsep'; s.textContent=dateLabel(m.d);
+      msgsEl.appendChild(s);
+      prev=null; contRun=0;
+    }
+    /* склейка */
+    const cont = prev && prev.w===m.w && !prev.gift && !m.gift && !m.rp && !prev.pending && !m.pending;
+    contRun = cont ? Math.min(contRun+1,5) : 0;
     const d=document.createElement('div');
     d.className='msg '+(m.w==='me'?'me':'other')
       +(m.gift?' gcardMsg'+(giftDef(m.gift).prem?' premg':''):'')
+      +(cont?' cont':'')
       +(m.burnt?' burnt':'')+(m.pending?' pending':'');
     d.dataset.i=i;
-    d.innerHTML=msgHTML(m,c);
+    const shift=cont?contRun*4:0;
+    d.style.transform = cont ? `translateX(${m.w==='me'?-shift:shift}px)` : '';
+    d.innerHTML=msgHTML(m,c,cont);
     msgsEl.appendChild(d);
+    prev=m;
   });
+  if(searchActive){
+    const cnt=document.getElementById('srchCnt');
+    cnt.style.display='inline'; cnt.textContent=found? found+' найдено':'ничего';
+  } else document.getElementById('srchCnt').style.display='none';
   msgsEl.scrollTop=msgsEl.scrollHeight;
   save();
+  drawPin(c);
   ambientFx(c);
 }
-function drawAll(){ drawProfile(); drawList(); drawMsgs(); }
+function drawAll(){
+  drawProfile(); drawList(); drawMsgs();
+  inpEl.value=(data.drafts&&data.drafts[data.act])||'';
+  cancelReply(); cancelEdit();
+  checkDown();
+}
 
-/* ===== ЖИВЫЕ БЛИКИ ПО НАСТРОЕНИЮ ===== */
+/* ===== КОНТЕКСТНОЕ МЕНЮ ===== */
+const ctxEl=document.getElementById('ctx');
+let ctxIdx=null;
+function showCtx(x,y,i){
+  const c=data.chats.find(x2=>x2.id===data.act); if(!c) return;
+  const m=c.msgs[i]; if(!m||m.gift) return;
+  ctxIdx=i;
+  let html='';
+  html+=`<button data-act="reply">↩ Ответить</button>`;
+  if(m.w==='me' && !m.pending) html+=`<button data-act="edit">✎ Редактировать</button>`;
+  if(!m.burnt) html+=`<button data-act="fwd">↪ Переслать</button>`;
+  html+=`<button data-act="pin">📌 ${c.pin===m.id?'Открепить':'Закрепить'}</button>`;
+  if(!m.pending) html+=`<button data-act="del" class="dgr">🗑 Удалить</button>`;
+  ctxEl.innerHTML=html;
+  ctxEl.classList.add('show');
+  const r=ctxEl.getBoundingClientRect();
+  ctxEl.style.left=Math.min(x, innerWidth-r.width-10)+'px';
+  ctxEl.style.top=Math.min(y, innerHeight-r.height-10)+'px';
+}
+function hideCtx(){ ctxEl.classList.remove('show'); ctxIdx=null; }
+ctxEl.addEventListener('click', e=>{
+  const act=e.target.dataset.act; if(!act||ctxIdx==null) return;
+  const c=data.chats.find(x=>x.id===data.act);
+  const m=c.msgs[ctxIdx];
+  hideCtx();
+  if(act==='reply'){
+    replyTarget={ id:m.id, who:(m.w==='me'?data.profile.name:c.name),
+      text: m.img&&!m.t?'📷 фото':snippet(m.t||'',60) };
+    showRplBar();
+    inpEl.focus();
+  } else if(act==='edit'){
+    editingId=m.id;
+    inpEl.value=m.t||'';
+    showRplBar('✎', 'Редактирование', 'изменение сохранится с пометкой');
+    inpEl.focus();
+  } else if(act==='fwd'){
+    openForward(m);
+  } else if(act==='pin'){
+    c.pin = (c.pin===m.id) ? null : m.id;
+    save(); drawMsgs(); drawList();
+  } else if(act==='del'){
+    if(confirm('Удалить это сообщение?')){
+      if(c.pin===m.id) c.pin=null;
+      c.msgs.splice(ctxIdx,1);
+      save(); drawMsgs(); drawList();
+    }
+  }
+});
+document.addEventListener('click', e=>{
+  if(!e.target.closest('#ctx')) hideCtx();
+});
+/* правый клик на ПК */
+msgsEl.addEventListener('contextmenu', e=>{
+  const row=e.target.closest('.msg');
+  if(row && !row.classList.contains('gcardMsg')){
+    e.preventDefault();
+    showCtx(e.clientX, e.clientY, +row.dataset.i);
+  }
+});
+/* долгое нажатие на телефоне */
+let ltTimer=null, ltMoved=false;
+msgsEl.addEventListener('touchstart', e=>{
+  const row=e.target.closest('.msg');
+  if(!row || row.classList.contains('gcardMsg')) return;
+  const t=e.touches[0];
+  ltMoved=false;
+  ltTimer=setTimeout(()=>{ if(!ltMoved) showCtx(t.clientX, t.clientY, +row.dataset.i); }, 500);
+}, {passive:true});
+msgsEl.addEventListener('touchmove', ()=>{ ltMoved=true; clearTimeout(ltTimer); }, {passive:true});
+msgsEl.addEventListener('touchend', ()=>clearTimeout(ltTimer));
+
+/* ===== ЦИТАТА / РЕДАКТИРОВАНИЕ — полоса над вводом ===== */
+function showRplBar(icon, name, text){
+  document.getElementById('rplIcon').textContent=icon||'↩';
+  document.getElementById('rplName').textContent=name||'Ответ: '+replyTarget.who;
+  document.getElementById('rplText').textContent=text||replyTarget.text;
+  rplBar.classList.add('show');
+}
+function cancelReply(){ replyTarget=null; if(!editingId) rplBar.classList.remove('show'); }
+function cancelEdit(){
+  editingId=null;
+  if(replyTarget){ document.getElementById('rplName').textContent='Ответ: '+replyTarget.who;
+    document.getElementById('rplIcon').textContent='↩';
+    document.getElementById('rplText').textContent=replyTarget.text; }
+  else rplBar.classList.remove('show');
+}
+document.getElementById('rplX').onclick=()=>{ cancelReply(); cancelEdit(); };
+
+/* ===== КНОПКА ВНИЗ ===== */
+const downBtn=document.getElementById('downBtn');
+function checkDown(){
+  const nearBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 250;
+  downBtn.classList.toggle('show', !nearBottom && msgsEl.scrollHeight > msgsEl.clientHeight+300);
+}
+msgsEl.addEventListener('scroll', checkDown);
+downBtn.onclick=()=>{ msgsEl.scrollTo({top:msgsEl.scrollHeight, behavior:'smooth'}); };
+
+/* ===== ЛАЙТБОКС ===== */
+const lbox=document.getElementById('lbox');
+lbox.onclick=()=>lbox.classList.remove('show');
+msgsEl.addEventListener('click', e=>{
+  if(e.target.classList.contains('mimg')){
+    document.getElementById('lbImg').src=e.target.src;
+    lbox.classList.add('show');
+    return;
+  }
+  /* клик по цитате — прыжок к исходному сообщению */
+  const rp=e.target.closest('.rpl');
+  if(rp){
+    const c=data.chats.find(x=>x.id===data.act);
+    const m=c.msgs[+rp.closest('.msg').dataset.i];
+    const idx=c.msgs.findIndex(x=>x.id===m.rp.id);
+    if(idx>=0) jumpTo(idx);
+  }
+});
+
+/* ===== ПОИСК ===== */
+const srchIn=document.getElementById('srchIn');
+document.getElementById('searchBtn').onclick=()=>{
+  searchActive=!searchActive;
+  if(searchActive){ srchIn.style.display='block'; srchIn.focus(); }
+  else { srchIn.style.display='none'; searchQ=''; srchIn.value=''; }
+  drawMsgs();
+};
+srchIn.addEventListener('input', ()=>{
+  searchQ=srchIn.value.trim();
+  drawMsgs();
+});
+
+/* ===== ЖИВЫЕ БЛИКИ ===== */
 const MOOD_TINT={ joy:'rgba(242,193,78,.16)', love:'rgba(225,112,118,.16)',
   sad:'rgba(109,179,242,.22)', angry:'rgba(217,95,59,.18)' };
 function detectMood(c){
@@ -971,9 +1307,7 @@ msgsEl.addEventListener('click', e=>{
   const rbtn=e.target.closest('.rbtn');
   if(rbtn){ addReaction(+rbtn.closest('.msg').dataset.i, rbtn.dataset.e); return; }
   const re=e.target.closest('.re');
-  if(re){ addReaction(+re.closest('.msg').dataset.i, re.dataset.e); return; }
-  const gm=e.target.closest('.gcardMsg');
-  if(gm){ openGiftInfo(+gm.dataset.i); }
+  if(re){ addReaction(+re.closest('.msg').dataset.i, re.dataset.e); }
 });
 function addReaction(i, emoji){
   const c=data.chats.find(x=>x.id===data.act); if(!c) return;
@@ -1022,33 +1356,57 @@ function deliverScheduled(){
     }
   }
 }
+function incoming(c){
+  /* входящее: помечаем непрочитанным, если чат не активен */
+  if(c.id!==data.act) c.unread=(c.unread||0)+1;
+  drawList();
+}
 function botReply(c){
-  const reps=['Ок','Понял','Ага','Сейчас гляну','Кстати, есть идея','Ха, прикольно','Договорились'];
-  const m={ id:Date.now(), w:'them', t:reps[Math.floor(Math.random()*reps.length)], h:nowH() };
+  const memes=Math.random()<.4;
+  const reps = memes ? MEME_REPLIES
+    : ['Ок','Понял','Ага','Сейчас гляну','Кстати, есть идея','Договорились'];
+  const m={ id:Date.now(), w:'them', t:reps[Math.floor(Math.random()*reps.length)], h:nowH(), d:todayStr() };
   c.msgs.push(m); save();
   playSound(data.profile.sound);
-  if(c.id===data.act) drawMsgs(); drawList();
+  incoming(c);
+  if(c.id===data.act) drawMsgs();
   if(Math.random()<.35) setTimeout(()=>botGift(c), 900);
 }
 function botGift(c){
   const g=GIFTS[Math.floor(Math.random()*6)];
-  c.msgs.push({ id:Date.now(), gift:g.id, w:'them', h:nowH() });
+  c.msgs.push({ id:Date.now(), gift:g.id, w:'them', h:nowH(), d:todayStr() });
   data.shelf.push({ g:g.id, from:c.name, at:nowH() });
   data.profile.stats.gifts=(data.profile.stats.gifts||0)+1;
   save();
   playSound('magic');
   showReveal(g, c.name);
+  incoming(c);
   checkAch();
-  if(c.id===data.act) drawMsgs(); drawList();
+  if(c.id===data.act) drawMsgs();
 }
 function sendMsg(){
-  const t=inpEl.value.trim(); if(!t) return;
+  const t=inpEl.value.trim();
   const c=data.chats.find(x=>x.id===data.act); if(!c) return;
-  const m={ id:Date.now(), w:'me', t, h:nowH(),
+  if(editingId){
+    /* редактирование */
+    const m=c.msgs.find(x=>x.id===editingId);
+    if(m){
+      if(t){ m.t=t; m.ed=true; }
+      save(); drawMsgs(); drawList();
+    }
+    inpEl.value='';
+    cancelEdit(); cancelReply();
+    return;
+  }
+  if(!t && !pendingImg) return;
+  const m={ id:Date.now(), w:'me', t:t||'', h:nowH(), d:todayStr(),
     burn:burnNext||undefined, silent:silentNext||undefined };
+  if(pendingImg){ m.img=pendingImg; pendingImg=null; }
+  if(replyTarget){ m.rp={ ...replyTarget }; replyTarget=null; }
   if(laterPending){ m.pending=true; m.willAt=laterPending.label; m.sendAt=laterPending.at; }
   c.msgs.push(m);
   inpEl.value=''; laterPending=null;
+  rplBar.classList.remove('show');
   if(!m.pending){
     data.profile.points += isPrem()?3:2;
     data.profile.stats.msgs=(data.profile.stats.msgs||0)+1;
@@ -1066,6 +1424,51 @@ function sendMsg(){
 }
 document.getElementById('send').onclick=sendMsg;
 inpEl.addEventListener('keydown',e=>{ if(e.key==='Enter') sendMsg(); });
+/* черновики: сохраняем при каждом вводе */
+inpEl.addEventListener('input', ()=>{
+  data.drafts=data.drafts||{};
+  if(inpEl.value.trim()) data.drafts[data.act]=inpEl.value;
+  else delete data.drafts[data.act];
+  save();
+});
+
+/* ===== КАРТИНКИ ===== */
+document.getElementById('imgBtn').onclick=()=>document.getElementById('fileImg').click();
+document.getElementById('fileImg').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  shrink(f, 800, url=>{
+    pendingImg=url;
+    toast('📷 Картинка прикреплена — добавь подпись или жми «➤»');
+    document.getElementById('imgBtn').classList.add('sel');
+    inpEl.focus();
+  });
+  e.target.value='';
+};
+
+/* ===== ПЕРЕСЫЛКА ===== */
+let fwdMsg=null;
+function openForward(m){
+  fwdMsg=m;
+  const box=document.getElementById('fwList'); box.innerHTML='';
+  data.chats.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='fr';
+    d.innerHTML=`<div class="av" style="background:${c.color}">${avHTML(c)}</div>
+      <div><div class="cn" style="font-size:13.5px;font-weight:700">${esc(c.name)}</div></div>`;
+    d.onclick=()=>{
+      c.msgs.push({ id:Date.now(), w:'me', t:m.t||'', img:m.img||null,
+        h:nowH(), d:todayStr(), fw:(m.w==='me'?data.profile.name:c.name) });
+      data.drafts=c.id===data.act?data.drafts:data.drafts;
+      save();
+      document.getElementById('fwOvl').classList.remove('show');
+      drawAll();
+      toast('↪ Переслано в «'+c.name+'»');
+    };
+    box.appendChild(d);
+  });
+  document.getElementById('fwOvl').classList.add('show');
+}
+document.getElementById('fwCancel').onclick=()=>document.getElementById('fwOvl').classList.remove('show');
 
 /* ===== ПОДАРКИ ===== */
 function openGifts(){
@@ -1083,7 +1486,7 @@ function openGifts(){
       if(off){ toast('В горшке не хватает — нужно 🪙 '+g.price); return; }
       data.profile.points-=g.price;
       const c=data.chats.find(x=>x.id===data.act); if(!c) return;
-      c.msgs.push({ id:Date.now(), gift:g.id, w:'me', h:nowH() });
+      c.msgs.push({ id:Date.now(), gift:g.id, w:'me', h:nowH(), d:todayStr() });
       data.profile.stats.giftGiven=(data.profile.stats.giftGiven||0)+1;
       addC('gift',1);
       if(g.price>50) addC('big',1);
@@ -1115,7 +1518,7 @@ document.getElementById('giftBtn').onclick=openGifts;
 document.getElementById('gClose').onclick=()=>document.getElementById('giftOvl').classList.remove('show');
 document.getElementById('giClose').onclick=()=>document.getElementById('ginfoOvl').classList.remove('show');
 
-/* ===== АНИМАЦИЯ ПОЛУЧЕНИЯ ПОДАРКА (ускоренная) ===== */
+/* ===== АНИМАЦИЯ ПОЛУЧЕНИЯ ПОДАРКА ===== */
 const CONF_COLORS=['#f2c14e','#ff7e5f','#b06ab3','#5c8bff','#5ce8c8','#e17076'];
 function showReveal(g, fromName){
   const rev=document.getElementById('reveal');
@@ -1140,11 +1543,10 @@ function showReveal(g, fromName){
   rev.addEventListener('click', hide);
 }
 
-/* ===== ПРОФИЛЬ: ПРОСМОТР С АНИМАЦИЕЙ ===== */
+/* ===== ПРОФИЛЬ ===== */
 function openView(){
   const p=data.profile;
   const pv=document.getElementById('viewOvl');
-  /* шапка */
   const hero=document.getElementById('phero');
   hero.style.background = patternBG()
     ? `${patternBG()}, linear-gradient(135deg,${p.color},#b06ab3)`
@@ -1152,14 +1554,12 @@ function openView(){
   const pav=document.getElementById('pav');
   pav.style.background=p.color;
   pav.innerHTML=avHTML(p);
-  /* перезапуск анимации аватарки */
   pav.classList.remove('pav'); void pav.offsetWidth; pav.classList.add('pav');
   document.getElementById('pname').textContent=p.name+(isPrem()?' 👑':'');
   document.getElementById('prank').textContent=rankName();
   document.getElementById('pbio').textContent=p.bio||' ';
-  document.getElementById('pdays').textContent='в Зиничате '+daysIn()+ pl(daysIn())+' · 🔥 серия '+p.streak.n;
+  document.getElementById('pdays').textContent='в Зиничате '+daysIn()+pl(daysIn())+' · 🔥 серия '+p.streak.n;
   document.getElementById('plock').style.display=p.private?'block':'none';
-  /* статистика */
   const s=p.stats;
   const cells=[
     ['💬', p.private?'•••':s.msgs, 'сообщений'],
@@ -1173,7 +1573,6 @@ function openView(){
     d.innerHTML=`<div class="n">${e} ${v}</div><div class="l">${l}</div>`;
     st.appendChild(d);
   });
-  /* ачивки */
   const ag=document.getElementById('achGrid'); ag.innerHTML='';
   ACHS.forEach(a=>{
     const on=!!p.ach[a.id];
@@ -1183,7 +1582,6 @@ function openView(){
     d.title=on?'Получена':'Ещё не получена';
     ag.appendChild(d);
   });
-  /* топ-3 подарка сокровищницы */
   const tg=document.getElementById('topGifts'); tg.innerHTML='';
   const counts={};
   data.shelf.forEach(e=>{ counts[e.g]=(counts[e.g]||0)+1; });
@@ -1269,13 +1667,7 @@ document.getElementById('pSave').onclick=()=>{
 document.getElementById('pickPhoto').onclick=()=>document.getElementById('filePhoto').click();
 document.getElementById('filePhoto').onchange=e=>{
   const f=e.target.files[0]; if(!f) return;
-  const img=new Image(), url=URL.createObjectURL(f);
-  img.onload=()=>{ const c=document.createElement('canvas');
-    const k=Math.min(1, 320/Math.max(img.width,img.height));
-    c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
-    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-    URL.revokeObjectURL(url); tmp.photo=c.toDataURL('image/jpeg',0.9); drawPrevAv(); };
-  img.src=url;
+  shrink(f, 320, url=>{ tmp.photo=url; drawPrevAv(); });
 };
 
 /* ===== НАСТРОЙКИ ===== */
@@ -1301,12 +1693,12 @@ document.getElementById('tglDark').onclick=()=>{
 document.getElementById('openBgBtn').onclick=()=>{ openBg(); };
 document.getElementById('wipeBtn').onclick=()=>{
   if(confirm('Точно стереть всё? Чаты, монеты и сокровищница исчезнут без возврата.')){
-    localStorage.removeItem(KEY); localStorage.removeItem('zinichat_v7');
+    localStorage.removeItem(KEY); localStorage.removeItem('zinichat_v8'); localStorage.removeItem('zinichat_v7');
     location.reload();
   }
 };
 
-/* ===== ФОН (магазин за монеты) ===== */
+/* ===== ФОН (магазин) ===== */
 const BG_SHOP=[
   { id:'dawn', name:'Рассвет', price:15, grad:'linear-gradient(160deg,#ffd8a8,#ff9a76,#b06ab3)' },
   { id:'ocean', name:'Глубина', price:20, grad:'linear-gradient(160deg,#0f3057,#205375,#5ce8c8)' },
@@ -1318,7 +1710,6 @@ function openBg(){
   tmpBg=data.profile.bg;
   drawPrevBg();
   const shop=document.getElementById('bgShop'); shop.innerHTML='';
-  /* вариант «живые блики» бесплатно */
   const free=document.createElement('div');
   free.className='pc'+(tmpBg===null?' sel':'');
   free.innerHTML=`<div class="pv" style="background:linear-gradient(135deg,#ff7e5f,#b06ab3,#f2c14e)"></div>Живые блики<div class="pp">бесплатно</div>`;
@@ -1370,7 +1761,7 @@ document.getElementById('newChatBtn').onclick=()=>{
 document.getElementById('cCancel').onclick=()=>document.getElementById('chatOvl').classList.remove('show');
 document.getElementById('cSave').onclick=()=>{
   const n=document.getElementById('chatName').value.trim(); if(!n) return;
-  const c={ id:Date.now(), name:n, color:COLORS[Math.floor(Math.random()*COLORS.length)], msgs:[] };
+  const c={ id:Date.now(), name:n, color:COLORS[Math.floor(Math.random()*COLORS.length)], msgs:[], pin:null, unread:0 };
   data.chats.unshift(c); save();
   document.getElementById('chatOvl').classList.remove('show');
   data.act=c.id; drawAll();
